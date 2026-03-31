@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>简版德州扑克</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Texas Hold'em</p>
+        <h1>简版德州扑克</h1>
+        <p class="subtitle">你可以和 1-2 位电脑玩家进行单机对战，支持发牌、翻牌、转牌、河牌、下注、弃牌和比牌结算。</p>
+      </div>
+      <div class="setup-card">
+        <label for="botCount">电脑人数</label>
+        <select id="botCount">
+          <option value="1">1 位电脑</option>
+          <option value="2" selected>2 位电脑</option>
+        </select>
+        <button id="newGameBtn">开始新游戏</button>
+      </div>
+    </header>
+
+    <main class="table-layout">
+      <section class="table-panel">
+        <div class="table-header">
+          <div>
+            <p class="label">底池</p>
+            <h2 id="potValue">0</h2>
+          </div>
+          <div class="status-box">
+            <p class="label">当前阶段</p>
+            <p id="roundLabel">等待开始</p>
+          </div>
+          <div class="status-box">
+            <p class="label">行动提示</p>
+            <p id="statusText">请选择电脑人数后开始。</p>
+          </div>
+        </div>
+
+        <div class="community-area">
+          <p class="label">公共牌</p>
+          <div id="communityCards" class="card-row"></div>
+        </div>
+
+        <div id="playersArea" class="players-area"></div>
+      </section>
+
+      <aside class="control-panel">
+        <section class="panel-block">
+          <h3>你的操作</h3>
+          <p class="small-text">本局采用简化下注规则：每轮最多加注一次，AI 会根据牌力和当前底池作出基础决策。</p>
+          <div class="action-buttons">
+            <button id="checkBtn">过牌 / 看牌</button>
+            <button id="callBtn">跟注</button>
+            <button id="raiseBtn">加注 20</button>
+            <button id="foldBtn" class="danger">弃牌</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h3>当前信息</h3>
+          <div class="info-grid">
+            <div>
+              <span>当前需补</span>
+              <strong id="callAmount">0</strong>
+            </div>
+            <div>
+              <span>当前最高下注</span>
+              <strong id="currentBet">0</strong>
+            </div>
+            <div>
+              <span>小盲 / 大盲</span>
+              <strong>10 / 20</strong>
+            </div>
+            <div>
+              <span>每轮加注</span>
+              <strong>20</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h3>游戏日志</h3>
+          <div id="logList" class="log-list"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
