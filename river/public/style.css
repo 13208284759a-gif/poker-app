@@ -143,12 +143,12 @@ dialog{max-width:min(430px,92vw);max-height:88dvh;overflow:auto;margin:auto;padd
 .roleHead{display:flex;justify-content:space-between;align-items:center;color:#d3e4d9;margin:18px 0 10px;font-size:14px}
 .roleHead small{color:#cab68d;font-size:12px}
 #rolePicker,#switcher{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-[data-role],[data-switch]{background:#061e19ad;padding:10px 2px 7px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:13px;color:#f1f4ea}
-[data-role] img,[data-switch] img{border-radius:50%;width:clamp(42px,4.3vw,63px);height:auto;margin-bottom:4px}
-[data-role] strong,[data-switch] strong{font-size:14px}
-[data-role] small,[data-switch] small{font-size:11px;color:var(--accent)}
-[data-role][aria-pressed=true],[data-switch][aria-pressed=true]{border-color:var(--gold);background:#294d3a;box-shadow:inset 0 0 0 1px var(--gold)}
-[data-role]:disabled,[data-switch]:disabled{filter:grayscale(.75)}
+button[data-role],[data-switch]{background:#061e19ad;padding:10px 2px 7px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:13px;color:#f1f4ea}
+button[data-role] img,[data-switch] img{border-radius:50%;width:clamp(42px,4.3vw,63px);height:auto;margin-bottom:4px}
+button[data-role] strong,[data-switch] strong{font-size:14px}
+button[data-role] small,[data-switch] small{font-size:11px;color:var(--accent)}
+button[data-role][aria-pressed=true],[data-switch][aria-pressed=true]{border-color:var(--gold);background:#294d3a;box-shadow:inset 0 0 0 1px var(--gold)}
+button[data-role]:disabled,[data-switch]:disabled{filter:grayscale(.75)}
 #roleHint{margin:12px 0;min-height:42px;font-size:13px;color:#bfd5c9}
 #roleHint b,.person b{color:var(--gold);margin-right:5px}
 #enter{margin-top:20px}
@@ -177,8 +177,8 @@ dialog{max-width:min(430px,92vw);max-height:88dvh;overflow:auto;margin:auto;padd
  .lockNote{font-size:12px}
 }
 @media(max-height:740px) and (max-width:590px){
- .art img{width:min(39vw,17vh)}#lobby{padding-bottom:5px}[data-role]{padding:6px 2px}
- [data-role] img{width:35px;margin-bottom:1px}
+ .art img{width:min(39vw,17vh)}#lobby{padding-bottom:5px}button[data-role]{padding:6px 2px}
+ button[data-role] img{width:35px;margin-bottom:1px}
  .heading h1{font-size:23px}.panel{padding:14px}
  .roleHead,.tabs{margin:8px 0}
  .tabs button{height:32px}.practice{margin-top:8px}

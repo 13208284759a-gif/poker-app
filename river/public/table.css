@@ -1,0 +1,206 @@
+/* Live table cues. All positions use the same anchor as the player's avatar. */
+.subbar{position:relative}
+#playByPlay{position:absolute;left:50%;transform:translateX(-50%);font-size:14px;font-weight:600;color:#d4e9de;white-space:nowrap}
+.avatar{position:relative}
+.chair .last{font-weight:650}
+.chair.folded .seatInfo{opacity:1;background:#0e211ef5;border-color:#668078}
+.folded .who,.folded .avatar{opacity:.72}
+.acting .seatInfo{border-color:#f8d580;box-shadow:0 0 0 2px #ffc75b66,0 0 23px #ffc87064;background:linear-gradient(110deg,#423a24,#142b22)}
+.acting .avatar:before{content:'';position:absolute;inset:-4px;border-radius:50%;background:conic-gradient(#ffda80 var(--remaining,1turn),#c9b68126 0);mask:radial-gradient(farthest-side,transparent calc(100% - 3px),black calc(100% - 2px))}
+.thinking{display:flex;position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);background:#ffdc8e;padding:4px 6px;border-radius:10px;gap:3px;box-shadow:0 1px 4px #0009}
+.thinking i{width:4px;height:4px;background:#473816;border-radius:50%;animation:thinking 1.3s ease-in-out infinite}
+.thinking i:nth-child(2){animation-delay:.12s}.thinking i:nth-child(3){animation-delay:.24s}
+@keyframes thinking{0%,42%,100%{transform:translateY(0);opacity:.66}20%{transform:translateY(-2px);opacity:1}}
+.tagSlot{position:absolute;left:calc(100% + 13px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:start;z-index:2;pointer-events:none}
+.pos3 .tagSlot{left:auto;right:calc(100% + 13px);align-items:end}
+.moveTag{--shade:#adc5d1;--light:#e1eef2;--ink:#152d3b;display:inline-flex;align-items:center;justify-content:center;position:relative;isolation:isolate;gap:5px;border-radius:10px;padding:8px 12px;font-size:16px;line-height:1.15;font-weight:780;white-space:nowrap;letter-spacing:.005em;color:var(--ink);background:linear-gradient(155deg,var(--light),var(--shade) 82%);box-shadow:inset 0 1px 0 #ffffff91,0 3px 0 color-mix(in srgb,var(--shade) 50%,#142721),0 4px 13px #00191575;transform-origin:left center}
+.moveTag:before{content:'';position:absolute;top:calc(50% - 5px);left:-4px;width:10px;height:10px;background:var(--light);transform:rotate(45deg);z-index:-1}
+.pos3 .moveTag{transform-origin:right center}
+.pos3 .moveTag:before{left:auto;right:-4px;background:var(--shade)}
+.moveTag svg{width:17px;height:17px;flex:none;margin-left:-2px}
+.moveTag b{font:800 18px/1.02 Arial,sans-serif}
+.moveTag small{position:absolute;top:calc(100% + 4px);line-height:1.35;padding:1px 9px 2px;border-radius:8px;background:#142821f5;color:#ffe0a3;font-size:13px;font-weight:700;box-shadow:0 2px 6px #00181133}
+.tone-blind{--light:#e2ebee;--shade:#adc2ca;font-size:14px;padding:6px 10px}
+.tone-call{--light:#a4f9d7;--shade:#4ee4ac;--ink:#063e30}
+.tone-check{--light:#c0ebff;--shade:#78c5f4;--ink:#07395b}
+.tone-raise,.tone-bet,.tone-win{--light:#ffeab3;--shade:#ffbd54;--ink:#4a2a06}
+.tone-win{--light:#fff1ab;--shade:#ffd15c;box-shadow:inset 0 1px 0 #fffad2,0 2px 0 #a56717,0 0 22px #fdd77270}
+.tone-allin{--light:#ff9e74;--shade:#ff6661;--ink:#490c0a}
+.tone-fold{--light:#bfcacb;--shade:#8ca4a3;--ink:#182d32}
+.tone-sale{--light:#bfedff;--shade:#72bbff;--ink:#0e315b}
+.tone-refund,.tone-withdraw{--light:#ffcdab;--shade:#ff975f;--ink:#411606}
+.tone-claim{--light:#f2ddff;--shade:#caa0ff;--ink:#421567}
+.moveTag.carry{outline:1px dashed #fffe}
+.moveTag.carry:after{content:'上轮';position:absolute;bottom:calc(100% + 4px);font-size:11px;color:#f1eee0;background:#0c2721;padding:2px 6px;border-radius:6px}
+.moved{animation:markIn .34s cubic-bezier(.18,.81,.24,1.23) both}
+@keyframes markIn{0%{opacity:0;transform:scale(.62)}62%{opacity:1;transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+.casting .seatInfo{border-color:var(--tone);box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 65%,transparent),0 0 25px var(--tone)}
+.casting .avatar,.casting .who{opacity:1}
+.casting .avatar{transform:scale(1.11);filter:drop-shadow(0 0 5px var(--tone))}
+.bubble{animation:none;font-size:17px;color:#361b08;background:#ffea9e;box-shadow:0 3px 0 #bd812d,0 6px 12px #0006;top:4%;white-space:nowrap}
+.bubble.speak{animation:shout .45s var(--wait) cubic-bezier(.22,.8,.19,1.22) both}
+@keyframes shout{from{opacity:0;transform:translateY(12px) rotate(9deg) scale(.1)}68%{opacity:1;transform:translateY(-4px) rotate(-5deg) scale(1.13)}to{opacity:1;transform:none}}
+
+/* Separate effects layer, outside the frequently repainted player subtree. */
+#motion{pointer-events:none;position:absolute;inset:-8px;overflow:hidden;z-index:4;border-radius:18px}
+.piece,.halo,.halo i{position:absolute;pointer-events:none}
+.piece{left:0;top:0;margin:-9px;width:18px;height:18px;border-radius:50%;--edge:#aa7127;--face:#ebbf55;background:radial-gradient(circle,var(--face) 38%,var(--edge) 42% 49%,transparent 51%),repeating-conic-gradient(#fff6cd 0 19deg,var(--face) 20deg 45deg);border:1px solid #fff0a1;box-shadow:0 2px 0 var(--edge),0 4px 7px #05181080}
+.winCoin,.violetCoin,.amberCoin{width:22px;height:22px;box-shadow:0 2px 0 var(--edge),0 0 11px var(--face)}
+.violetCoin{--face:#cf9eff;--edge:#7e50be}.amberCoin{--face:#ff925d;--edge:#bf4c28}.blueCoin{--face:#7abcff;--edge:#2368b5}
+.piece.cardFlight{width:19px;height:27px;margin:-13px -9px;background:repeating-linear-gradient(45deg,#adceff57 0 1px,transparent 1px 4px),#245886;border:2px solid #f9f4e6;border-radius:3px;box-shadow:0 0 10px #64c4ff}
+.halo{width:0;height:0}
+.halo i{width:52px;height:52px;margin:-26px;border-radius:50%;border:2px solid var(--tone);box-shadow:0 0 12px var(--tone),inset 0 0 10px var(--tone);animation:pulseOut 1.05s ease-out both}
+.halo.tang i{animation-direction:reverse}.halo.man i{width:92px;height:92px;margin:-46px}
+.halo.zhang i{border-style:dashed}.halo.lan i{border-radius:20%;rotate:45deg}
+.halo i:nth-child(2){animation-delay:.16s}.halo i:nth-child(3){animation-delay:.3s}
+@keyframes pulseOut{from{opacity:0;transform:scale(.68)}16%{opacity:.96}to{opacity:0;transform:scale(3.6)}}
+
+/* A short, character-colored banner in the header, never a blocking modal. */
+#special{position:fixed;pointer-events:none;z-index:6;top:0;left:0;right:0;display:grid;justify-items:center;isolation:isolate;overflow:clip;min-height:0}
+.skillBurst{--base:#123b65;position:relative;display:flex;align-items:center;gap:18px;height:94px;margin:2px 0 8px;padding:0 54px 0 36px;min-width:385px;isolation:isolate;animation:castBanner 2.55s ease-out both}
+.skillBurst[data-role="tang"]{--base:#752f17}
+.skillBurst[data-role="man"]{--base:#795116}
+.skillBurst[data-role="zhang"]{--base:#503076}
+.ribbon,.impactLines{position:absolute;inset:10px 0;z-index:-1}
+.ribbon{background:linear-gradient(130deg,#ffffda,var(--tone) 22%,transparent 60%,var(--tone));clip-path:polygon(5% 0,100% 0,96% 45%,99% 45%,92% 100%,0 100%);overflow:hidden}
+.ribbon:before{content:'';position:absolute;inset:2px;background:linear-gradient(108deg,var(--base) 0%,#0c1d25 68%,var(--base));clip-path:inherit}
+.ribbon:after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffffff40 49%,transparent 55%);animation:polish 1.05s .16s ease-out both}
+.impactLines{inset:16px -62px;background:repeating-linear-gradient(175deg,transparent 0 5px,var(--tone) 6px 8px,transparent 8px 13px);mask:linear-gradient(90deg,transparent,#000 22% 78%,transparent);opacity:.85;animation:sliceIn .52s ease-out both;z-index:-2}
+.heroMedal{width:80px;height:80px;position:relative;display:grid;place-items:center;border:3px solid var(--tone);outline:3px solid #09211d;background:#0e211d;border-radius:50%;box-shadow:0 0 24px var(--tone);animation:actorIn .56s cubic-bezier(.18,.77,.25,1.39) both}
+.heroMedal img{display:block;width:100%;border-radius:50%}
+.callText{position:relative;flex:1;white-space:nowrap;animation:castType .32s .08s ease-out both}
+.callText strong{display:flex;align-items:baseline;gap:10px;font-size:26px;font-weight:900;letter-spacing:.05em;color:var(--tone);line-height:1.25;text-shadow:0 2px 0 #08130e}
+.callText strong span{font-size:18px;letter-spacing:0;color:#fff8e9}
+.callText small{display:block;margin-top:3px;font-weight:580;color:#fffdf1;font-size:14px;letter-spacing:.035em}
+.sigil{color:var(--tone);transform:rotate(10deg);filter:drop-shadow(0 0 9px var(--tone))}
+.sigil svg{width:34px;height:34px}
+@keyframes castBanner{0%{opacity:0;transform:translateX(-85px) scale(.85)}8%,84%{opacity:1;transform:none}100%{opacity:0;transform:translateX(40px) scale(.96)}}
+@keyframes polish{from{transform:translateX(-90%)}to{transform:translateX(90%)}}
+@keyframes sliceIn{from{transform:scaleX(.4)}to{transform:scaleX(1)}}
+@keyframes actorIn{from{opacity:0;transform:scale(.4) rotate(-32deg)}to{opacity:1;transform:none}}
+@keyframes castType{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+
+/* Side seats stack vertically where there isn't enough space beside a badge. */
+@media(max-width:1140px){
+ .pos1 .tagSlot,.pos3 .tagSlot{top:calc(100% + 8px);left:50%;right:auto;transform:translateX(-50%);align-items:center}
+ .pos1 .moveTag,.pos3 .moveTag{transform-origin:top center}
+ .pos1 .moveTag:before,.pos3 .moveTag:before{left:calc(50% - 4px);top:-3px;width:8px;height:8px;background:var(--light)}
+ .pos1 .carry:after,.pos3 .carry:after{top:calc(100% + 4px);bottom:auto}
+ .moveTag{font-size:14px;padding:7px 9px}.moveTag b{font-size:16px}
+ .pos1{left:12%}.pos3{left:88%}
+}
+@media(max-width:810px){
+ .moveTag{font-size:13px;gap:4px;padding:6px 8px;border-radius:8px}
+ .moveTag b{font-size:14px}.moveTag svg{width:14px;height:14px}
+ .moveTag small{font-size:12px;padding:1px 6px}
+ .tagSlot{left:calc(100% + 10px)}
+ .thinking{padding:3px 5px;gap:2px}.thinking i{width:3px;height:3px}
+ .acting .avatar:before{inset:-3px;mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px))}
+ .skillBurst{height:69px;padding:0 38px 0 20px;gap:12px;min-width:310px}
+ .ribbon{inset:5px 0}.heroMedal{width:57px;height:57px;border-width:2px}
+ .callText strong{font-size:21px;gap:8px}.callText strong span{font-size:15px}
+ .callText small{font-size:12px;margin-top:1px}
+ .sigil svg{width:25px;height:25px}.bubble{font-size:14px}
+ #playByPlay{font-size:12px;left:56%}
+}
+@media(max-width:640px){
+ #playByPlay{opacity:0;width:1px;height:1px;overflow:hidden}
+ .pos1{left:16%}.pos3{left:84%}
+ .moveTag{font-size:13px;gap:3px;padding:6px 7px}
+ .moveTag svg{width:13px;height:13px}
+ .moveTag small{font-size:11px;line-height:1.2;top:calc(100% + 4px)}
+ .pos1 .tagSlot,.pos3 .tagSlot{top:calc(100% + 6px)}
+ .pos1 .moveTag small,.pos3 .moveTag small{position:absolute;top:50%;left:calc(100% + 3px);transform:translateY(-50%);max-width:52px;font-size:11px;padding:2px 4px}
+ .pos3 .moveTag small{right:calc(100% + 3px);left:auto}
+ .pos1 .carry:after,.pos3 .carry:after{top:48%;transform:translateY(-50%);left:calc(100% + 4px);padding:1px 4px}
+ .pos3 .carry:after{left:auto;right:calc(100% + 4px)}
+ .bubble{top:0;right:-11px;font-size:13px}
+ .pos1 .bubble,.pos3 .bubble{top:-7px;left:59%;right:auto}
+ .pos3 .bubble{right:59%;left:auto}
+ .pos0 .bubble{top:17%;right:-8px}
+ .skillBurst{min-width:292px;margin-top:0}
+ .skillBurst:before{content:'';position:absolute;z-index:-3;inset:0 -30vw;background:linear-gradient(180deg,#031713fa 0% 76%,transparent)}
+ .impactLines{inset:10px -38px}
+}
+@media(max-width:400px){
+ .moveTag{font-size:12px;padding:5px 6px;gap:3px}.moveTag b{font-size:13px}
+ .moveTag svg{display:none}
+}
+@media(max-width:355px){
+ .pos0 .seatInfo{min-width:107px}
+ .moveTag{font-size:11px;padding:5px 4px;gap:2px}.moveTag b{font-size:12px}
+ .tagSlot{left:calc(100% + 7px)}
+ .pos1 .moveTag small,.pos3 .moveTag small{font-size:10px}
+ .skillBurst{min-width:275px;gap:7px}.sigil{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .ribbon:after,.impactLines{display:none}
+}
+
+/* Keep raised totals and speech balloons clear of the two cards. */
+body:has(.skillBurst) #playByPlay{opacity:0}
+.chair.pos0 .bubble{left:calc(50% + 1.27 * var(--card) + 11px);right:auto;top:18%}
+.chair.pos1 .bubble{left:calc(50% + .75 * var(--card) + 9px);right:auto;top:3%}
+.chair.pos2 .bubble,.chair.pos3 .bubble{right:calc(50% + .75 * var(--card) + 9px);left:auto;top:3%}
+.chair.pos2 .bubble{border-radius:11px 11px 1px 11px}
+@media(min-width:811px) and (max-width:960px){
+ .ingame .tool span{display:none}
+}
+@media(max-width:640px){
+ .pos2 .moveTag small{top:auto;bottom:calc(100% + 5px)}
+ .pos2 .moveTag,.pos0 .moveTag{max-width:calc(47vw - 73px)}
+ .pos1 .moveTag small,.pos3 .moveTag small{position:static;transform:none;font-size:10px;background:#422a0a;line-height:1.2}
+ .pos1 .moveTag:has(small),.pos3 .moveTag:has(small){padding:5px;gap:3px}
+ .pos1 .moveTag:has(small) svg,.pos3 .moveTag:has(small) svg{display:none}
+ .pos1 .moveTag:has(small) b,.pos3 .moveTag:has(small) b{font-size:12px}
+ .pos1 .tagSlot,.pos3 .tagSlot{width:max-content;max-width:37vw}
+ .pos1 .moveTag:has(small){left:max(0px,50% - 14vw)}
+ .pos3 .moveTag:has(small){right:max(0px,50% - 14vw)}
+ .pos1 .carry:after,.pos3 .carry:after{font-size:10px}
+ .bubble{font-size:13px;padding:3px 7px}
+}
+@media (max-height:635px) and (max-width:590px){
+ .ingame header{min-height:43px}.ingame .tool{height:32px}
+ #room{min-height:calc(100svh - 43px)}
+ .ingame .subbar{margin-top:6px;line-height:1.2}
+ .ingame{--card:clamp(30px,9.4vw,36px)}
+ .arena{min-height:337px;height:calc(100svh - 211px)}
+ .pos2{top:12%}.pos1,.pos3{top:29%}.pos0{top:82%}
+ .pos1 .seatInfo,.pos3 .seatInfo,.pos2 .seatInfo{padding:3px 5px}
+ .pos1 .tagSlot,.pos3 .tagSlot{top:calc(100% + 5px)}
+ .ingame .timeLine{margin:5px 0 8px}
+ #dock{min-height:83px;padding:5px 8px max(7px,env(safe-area-inset-bottom))}
+ #dock .acts button{padding:8px 1px;min-height:41px;font-size:13px}
+ #skillArea{margin-top:3px;min-height:39px;padding:3px 6px}
+ .skillBurst{height:55px;min-width:260px;padding:0 26px 0 15px}
+ .heroMedal{width:43px;height:43px}.ribbon{inset:4px 0}
+ .callText strong{font-size:17px}.callText small{font-size:11px}
+ .callText strong span{font-size:14px}
+ .chair .last{min-height:14px}.bubble{font-size:12px}
+}
+@media(min-width:811px) and (max-height:790px){
+ .skillBurst{height:78px;padding-left:38px;min-width:360px}
+ .ribbon{inset:6px 0}.heroMedal{width:68px;height:68px}
+ .callText strong{font-size:23px}
+ .arena{min-height:412px}
+ .pos2{top:15%}.pos0{top:84%}
+ .ingame{--card:clamp(41px,min(5.15vw,6.85vh),55px)}
+}
+@media(min-width:1141px){
+ .pos1 .wideMove,.pos3 .wideMove{font-size:14px;padding-inline:8px}
+ .pos1 .wideMove b,.pos3 .wideMove b{font-size:16px}
+}
+@media(max-width:450px){
+ .pos1 .wideMove,.pos3 .wideMove{font-size:11px;gap:2px}
+ .wideMove svg{display:none}
+ .pos0 .wideMove,.pos2 .wideMove{font-size:11px;padding-inline:4px}
+ .wideMove b{font-size:12px}
+ .pos1 .wideMove:has(small),.pos3 .wideMove:has(small){gap:2px;letter-spacing:-.03em}
+ .pos1 .wideMove:has(small) b,.pos3 .wideMove:has(small) b{font-size:11px}
+}
+@media(max-width:360px){
+ .pos1 .wideMove:has(small),.pos3 .wideMove:has(small){gap:1px;font-size:10px;padding-inline:2px}
+ .pos1 .wideMove small,.pos3 .wideMove small{font-size:10px;padding-inline:2px}
+ .wideMove[data-kind=allin]{font-size:10px;padding-inline:3px;letter-spacing:-.04em}
+ .wideMove[data-kind=allin] b{font-size:11px}
+}

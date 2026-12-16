@@ -74,6 +74,16 @@ function log(g, message) {
   if (g.log.length > 128) g.log.shift();
 }
 
+// Capture public actions before advance() can clear bets or settle the hand.
+// Repeated snapshots share the same IDs, even when older entries roll off.
+function record(g, p, kind, amount = 0, to = 0, isCall = false) {
+  const id = (g.events.at(-1)?.id ?? 0) + 1;
+  const event = { id, seat: p.seat, stage: g.stage, kind, amount, to };
+  if (kind === 'allin') event.isCall = isCall;
+  g.events.push(event);
+  if (g.events.length > 24) g.events.shift();
+}
+
 function commit(g, p, chips) {
   p.stack -= chips;
   p.bet += chips;
@@ -105,7 +115,7 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
     players, dealer, sb, bb, stage: 'preflop', board: [], toAct: -1,
     smallBlind, bigBlind: smallBlind * 2, pot: 0, currentBet: smallBlind * 2,
     lastRaise: smallBlind * 2, acted: Array(4).fill(null),
-    log: [], result: null, deck: shuffle(),
+    log: [], events: [], result: null, deck: shuffle(),
     trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
     pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
@@ -117,6 +127,7 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
   for (const i of [sb, bb]) {
     const p = players[i];
     commit(g, p, Math.min(p.stack, i === bb ? g.bigBlind : smallBlind));
+    record(g, p, i === bb ? 'bb' : 'sb', p.bet, p.bet);
     p.last = (i === bb ? '大盲 ' : '小盲 ') + p.bet + (p.allIn ? ' · 全下' : '');
     log(g, p.name + ' ' + p.last);
   }
@@ -176,11 +187,13 @@ function claim(g,i){
  if(n<=0)throw Error('仅限翻牌圈领取一次，底池至少需要 20');
  const p=g.players[i];
  g.claimed=true;g.fee=n;g.pot-=n;p.stack+=n;
+ record(g,p,'claim',n);
  log(g,'张工领取工程款 '+n+' · 底池剩余 '+g.pot);
  g.notice='张工领取工程款 +'+n;
 }
 function trust(g,i){
  g.trustUsed=true;g.trustSeat=i;g.threat=null;
+ record(g,g.players[i],'trust');
  log(g,'MAN 发动「信任！」');
  for(const j of clockwise(i)){
    const q=g.players[j];
@@ -216,12 +229,18 @@ function choice(g,seat,action,amount){
     if(saleBalance(g,p)<50)throw Error('可用筹码不足');
     p.stack-=50;if(p.stack===0)p.allIn=true;
     g.players[g.sale.owner].stack+=50;g.sale.paid.push(seat);
+    record(g,p,'buy',50);
     log(g,p.name+' 支付 50 给兰宝');
-  }else log(g,p.name+' 放弃买牌');
+  }else{
+    record(g,p,'pass');
+    log(g,p.name+' 放弃买牌');
+  }
   nextBuyer(g);
  }else if(kind==='reveal'){
   if(action!=='reveal'||![0,1].includes(amount))throw Error('请选择一张手牌');
   for(const j of g.sale.paid)g.peeks[j]=p.cards[amount];
+  // The card and its index are private. Only the buyer count is public.
+  record(g,p,'reveal',g.sale.paid.length);
   g.sale=null;g.pending=null;
   log(g,'兰宝已向付费玩家展示一张牌');
   g.notice='兰宝已向买家亮牌';
@@ -229,11 +248,13 @@ function choice(g,seat,action,amount){
   if(action!=='withdraw'&&action!=='keep')throw Error('请确认是否撤回全下');
   const t=g.threat;g.pending=null;g.threat=null;
   if(action==='keep'){
+   record(g,p,'keep');
    log(g,'小唐保留全下');advance(g,t.caller);
   }else{
    const n=p.total;
    giveBack(g,p,n);
    p.folded=true;p.last='撤回并弃牌';
+   record(g,p,'withdraw',n);
    log(g,'小唐撤回本手全部下注 '+n+' 并弃牌');
    // Restore the street before the shove. A player who just called the
    // cancelled bet has a fresh choice against the original bet.
@@ -242,6 +263,7 @@ function choice(g,seat,action,amount){
     const extra=q.bet-t.bets[q.seat];
     if(extra>0){
       giveBack(g,q,extra);q.last='已退回 '+extra;
+      record(g,q,'refund',extra);
       log(g,q.name+' 收回失效的跟注或加注 '+extra);
     }
    }
@@ -275,6 +297,7 @@ function act(g, seat, action, amount) {
     if(!canOffer(g,seat))throw Error('这一回合暂时不能卖牌');
     g.offered=true;
     g.sale={owner:seat,queue:offerSeats(g,seat),paid:[]};
+    record(g,g.players[seat],'offer');
     log(g,'兰宝发动「50买牌」');nextBuyer(g);return g;
   }
   const l = legal(g, seat);
@@ -293,14 +316,17 @@ function act(g, seat, action, amount) {
     case 'fold':
       p.folded = true;
       p.last = '弃牌';
+      record(g, p, 'fold');
       break;
     case 'check':
       if (!l.check) throw new Error('需要跟注，不能过牌');
       p.last = '过牌';
+      record(g, p, 'check');
       break;
     case 'call':
       if (!l.call) throw new Error('无需跟注，请过牌');
       commit(g, p, l.call);
+      record(g, p, p.allIn ? 'allin' : 'call', l.call, p.bet, true);
       p.last = (p.allIn ? '全下跟注 ' : '跟注 ') + l.call;
       break;
     case 'raise': {
@@ -309,7 +335,10 @@ function act(g, seat, action, amount) {
         throw new Error('下注总额应在 ' + l.min + ' 到 ' + l.max + ' 之间');
       }
       const increment = amount - g.currentBet;
-      commit(g, p, amount - p.bet);
+      const paid = amount - p.bet;
+      commit(g, p, paid);
+      if (p.allIn) record(g, p, 'allin', paid, amount);
+      else record(g, p, g.currentBet ? 'raise' : 'bet', increment, amount);
       p.last = (p.allIn ? '全下至 ' : g.currentBet ? '加注至 ' : '下注 ') + amount;
       g.lastRaise = Math.max(g.lastRaise, increment);
       g.currentBet = amount;
@@ -446,6 +475,7 @@ function view(g, seat) {
   const { dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise } = g;
   return {
     players, dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise,
+    events: g.events.map(event => ({ ...event })),
     pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
     claim:claimAmount(g,seat),claimed:g.claimed,fee:g.fee,trustUsed:g.trustUsed,trustSeat:g.trustSeat,
     peek:g.peeks[seat]||null,notice:g.notice,

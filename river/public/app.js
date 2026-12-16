@@ -95,6 +95,7 @@ async function post(path,body,signal){
 }
 function connect(ok){$('linkState').classList.toggle('retry',!ok);$('linkState').innerHTML='<b></b>'+(ok?'已连接':'重新连接中')}
 function lobby(){
+ tableFX.reset();
  if(watcher)watcher.abort();clearTimeout(timer);$('toast').className='';
  if(auth&&safeGet(SAVE)===JSON.stringify(auth))save(SAVE,null);
  save(SAVE,null,true);state=null;auth=null;submitting=false;
@@ -167,13 +168,14 @@ function update(s){
  offset=s.now-Date.now();
  if(state?.rev===s.rev)return;
  const g=s.game,prev=state?.game;
- if(g?.notice&&g.notice!==prev?.notice&&!g.result)notify(g.notice);
  if(g?.toAct===s.you&&(g?.pending||prev?.toAct!==s.you)){beep(620);beep(885,.18,.09)}
  else if(g?.stage==='done'&&prev?.stage!=='done'){beep(415);beep(523,.14,.08);beep(622,.22,.16)}
  else if(g&&prev?.stage!==g.stage)beep(350,.08);
  if($('modal').open&&($('modal').dataset.type==='confirm'||(g?.toAct===s.you&&g.pending)))$('modal').close();
  const streetChanged=s.hand!==state?.hand||g?.stage!==prev?.stage;
+ const old=state;
  state=s;draw(streetChanged);
+ tableFX.sync(s,old);
 }
 function skillText(key){
  return ({
@@ -241,10 +243,10 @@ function chair(i,pos){
  const acting=g?.toAct===i,won=gp&&g?.result?.winners.find(w=>w.seat===i);
  let badges='';
  if(gp){if(i===g.dealer)badges+='<b class="dealer">D</b>';if(i===g.sb||i===g.bb)badges+='<b class="blind">'+(i===g.sb?'SB':'BB')+'</b>'}
- const last=p.stack===0&&(!gp||g?.result)?'已淘汰':!p.online?'已离线':!g?(s.host===i?'房主':'已入座'):!gp?'等待下一手':won?'赢得 '+fmt(won.amount):gp.folded?'已弃牌':acting?('行动中'+(gp.bet?' · '+fmt(gp.bet):'')):gp.allIn?'全下':gp.last||'';
+ const last=p.stack===0&&(!gp||g?.result)?'已淘汰':!p.online?'已离线':!g?(s.host===i?'房主':'已入座'):!gp?'等待下一手':'';
  const cards=gp?'<div class="hole">'+(gp.cards.length?gp.cards.map(c=>card(c)).join(''):p.role==='lan'&&g.peek?card(g.peek)+card():card()+card())+'</div>':'';
- return '<div class="chair pos'+pos+(acting?' acting':'')+(gp?.folded?' folded':'')+(won?' winner':'')+'">'+
- cards+'<div class="seatInfo"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div></div>'+
+ return '<div data-seat="'+i+'" class="chair pos'+pos+(acting?' acting':'')+(gp?.folded?' folded':'')+(won?' winner':'')+'">'+
+ cards+'<div class="seatInfo"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div><div class="tagSlot"></div></div>'+
  (gp&&g.trustSeat!=null&&i!==g.trustSeat?'<div class="bubble">信任！</div>':'')+'<div class="last">'+esc(last)+'</div></div>';
 }
 const btn=(id,txt,cls='gold')=>'<button data-do="'+id+'" class="'+cls+'">'+txt+'</button>';
@@ -308,6 +310,8 @@ function clock(){
  $('clock').textContent=state.seats[state.game.toAct]?.bot?'思考中':Math.ceil(left/1000)+' 秒';
  $('timeLeft').style.width=Math.min(100,left/(state.seconds*10))+'%';
  $('timeLeft').classList.toggle('low',left<6500);
+ const avatar=document.querySelector('.acting .avatar');
+ if(avatar)avatar.style.setProperty('--remaining',Math.min(1,left/(state.seconds*1000))+'turn');
 }
 setInterval(clock,200);
 async function copy(invite){

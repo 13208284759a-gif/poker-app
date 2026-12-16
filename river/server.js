@@ -6,6 +6,7 @@ const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount } = r
 const ROLES = require('./public/roles');
 const STACK = 5000, roles=Object.keys(ROLES);
 const assets = new Map(Object.entries({
+  '/table.js':'table.js','/table.css':'table.css',
   '/':'index.html','/roles.js':'roles.js',...Object.fromEntries(roles.map(k=>['/'+k+'.svg',k+'.svg'])), '/app.js':'app.js', '/style.css':'style.css', '/deal.svg':'deal.svg', '/mark.svg':'mark.svg'
 }));
 const types = {html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'};
@@ -211,7 +212,7 @@ function createServer(){
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
    const path=req.url.split('?')[0];
    if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/healthz')return send(res,{ok:true,version:'river-four-2'});
+    if(path==='/healthz')return send(res,{ok:true,version:'river-four-3'});
     const asset=assets.get(path);
     if(!asset)fail('未找到',404);
     if(!cache.has(path))cache.set(path,readFileSync(__dirname+'/public/'+asset));

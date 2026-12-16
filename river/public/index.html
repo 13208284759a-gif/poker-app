@@ -7,7 +7,9 @@
 <title>河牌局 · 德州扑克</title>
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/table.css">
 <script defer src="/roles.js"></script>
+<script defer src="/table.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
@@ -46,15 +48,17 @@
 </main>
 <footer id="foot"><span>无限注德州</span><em>♦</em><span>仅供娱乐，筹码无现金价值</span></footer>
 <main id="room" hidden>
- <div class="subbar"><div id="roomInfo"></div><div id="linkState"><b></b>已连接</div></div>
+ <div class="subbar"><div id="roomInfo"></div><div id="playByPlay" role="status" aria-atomic="true"></div><div id="linkState"><b></b>已连接</div></div>
  <section class="arena">
   <div class="felt"><div class="rail"></div></div>
   <div id="center"></div>
   <div id="chairs"></div>
+  <div id="motion" aria-hidden="true"></div>
  </section>
  <div id="skillArea"></div>
  <div id="dock"></div>
 </main>
+<div id="special" role="status" aria-atomic="true"></div>
 <dialog id="modal"><div class="dialogHead"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
 <div id="toast" role="status"></div>
 </body></html>
