@@ -1,0 +1,87 @@
+/* Details stay a tap away while each seat keeps a concise description. */
+.seatInfo{cursor:pointer}.seatLegend{font-weight:500;color:#c4d8d0;font-size:12px;white-space:nowrap}
+.seenCard{font-size:12px;color:#ffe5aa;letter-spacing:0;border-left:1px solid #a3beaa55;padding-left:9px;margin-left:8px}
+#roleHint div+div{margin-top:3px}
+.guideCard{border-top:1px solid var(--line);padding-top:15px;margin-top:14px}
+.guideCard h3,.guideLine,.guideLine button,.brief span{display:flex;align-items:center;gap:7px}
+.guideCard h3{font-size:17px;color:var(--accent)}
+.guideCard h3 img{width:34px;border-radius:50%}
+.guideLine{margin-top:10px}
+.guideLine button{margin-left:auto;color:var(--gold);font-size:13px;padding:4px 6px;gap:3px}
+.guideLine button svg{width:16px}
+#content .guideCard p{font-size:13px;line-height:1.65;margin:1px 0}
+.guideLine em,.brief em{border:1px solid #a9c9ba36;border-radius:5px;font-style:normal;font-size:10px;line-height:1.15;padding:2px 4px;color:#c7dfd7}
+#skillArea{padding:0;min-height:0;border:0;background:transparent;width:min(100%,720px)}
+.skillStrip{display:flex;width:100%;align-items:stretch;gap:8px}
+.ability{display:flex;gap:5px;align-items:center;border-radius:13px;background:linear-gradient(120deg,#173b33,#0b2a26);border:1px solid #a5d6be30;padding:5px 9px;flex:1;min-width:0;min-height:53px}
+.brief{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:0;line-height:1.4;text-align:left}
+.brief b{color:var(--accent);font-size:14px;white-space:nowrap}
+.brief small{font-size:12px;color:#d0e3dc;line-height:1.5}
+.spent .brief{opacity:.77}.spent em{color:var(--accent)}
+.skillButton{min-height:37px}
+.ability:has(.skillButton){border-color:#f1bd6080}
+#skillArea .skillButton[data-do=quiz]{background:linear-gradient(135deg,#f7dcff,#ce9eff);color:#351750}
+.pickList{display:grid;gap:8px;margin-top:15px}
+.pickPerson{padding:12px;border-radius:12px;border:1px solid #839e9155;background:#0b231c;display:flex;align-items:center;justify-content:flex-start;width:100%;gap:10px}
+.pickPerson img,.quizBar img{width:37px;border-radius:50%}
+.pickPerson span{font-size:12px;color:#a7c8ba}.pickPerson b{margin-left:auto;color:#eac3ff;font-size:14px}
+#riddle{padding:22px 25px 24px;border-color:#ceaeff7d;max-width:min(394px,92vw);text-align:center;background:radial-gradient(ellipse at top,#463354,#1f2032 65%,#171c2a);animation:dropQuiz .28s ease-out}
+#riddle::backdrop{background:#010817ac;backdrop-filter:blur(4px)}
+@keyframes dropQuiz{from{opacity:0;transform:translateY(-12px) scale(.95)}}
+.quizBar,.quizBar span,.bun,.answers button,.answers span{display:flex;align-items:center}
+.quizBar span{gap:8px;font-weight:680;color:#ecd7ff}
+.quizBar img{width:29px}.quizBar button{margin-left:auto;padding:6px;color:#d7c8e8}.quizBar b{margin-left:8px;color:#f7db9d}
+#riddle .timeLine{background:#a78eb335}
+#riddle #timeLeft:not(.low){background:#d3a5ff}
+.bun{margin:23px auto 17px;position:relative;width:77px;height:55px;border-radius:50%;transform:rotate(-13deg);background:radial-gradient(ellipse at 37% 30%,#ffeeac,#e8983b 85%);box-shadow:inset 0 0 0 2px #fbd183,inset 0 0 0 5px #dc792b,0 3px #c86b22,0 7px #ad4c24,0 8px 0 2px #2b1915,0 9px 17px #e8a05757}
+.bun:after,.bun:before{content:"";position:absolute;inset:9px 10px;border:3px dashed #bb631d87;transform:rotate(-12deg);border-radius:50%}
+.bun:after{inset:18px 21px;transform:rotate(12deg);border-color:#d18128}
+.bun i{position:absolute;background:#fffbce;width:3px;height:7px;top:13px;left:21px;transform:rotate(15deg);border-radius:50%;box-shadow:12px 6px #fff5bc,-4px 17px #fff4c6,16px 18px #ffed96,23px -2px #fff6bc,28px 9px #fff6be,34px 20px #ffe698,41px 10px #fff4be,21px 25px #fff9b5}
+#riddle h2{font-size:26px;letter-spacing:.06em;color:#ffe0a0}
+.invited{font-size:13px;color:#e4c2f9;margin-top:2px}
+#riddle p{font-size:17px;font-weight:550;line-height:1.72;text-align:left;margin:16px 1px;color:#fff9ec}
+.answers{display:grid;gap:9px;margin:0 0 15px}
+.answers button{color:#fff1ed;justify-content:flex-start;gap:12px;border:1px solid #d8aeff5c;background:#b892e01a;border-radius:13px;padding:8px 13px;font-size:17px;min-height:49px;font-weight:650}
+.answers span{justify-content:center;width:29px;height:29px;background:#dfbeff;color:#372147;border-radius:8px;font-weight:780}
+.answers button:disabled{opacity:.8}.answers button:not(:disabled):hover,.pickPerson:hover{background:#815fa445;border-color:#e5bcfa}
+#riddle small{font-size:12px;color:#c8bbcf}
+@media(max-width:1140px){.pos1 .seatLegend,.pos3 .seatLegend{display:none}}
+@media(max-width:810px){
+ #skillArea{width:calc(100% - 16px)}
+ .ability{padding:5px 8px;min-height:49px}
+ .skillStrip{gap:6px}
+ .brief b{font-size:13px}.brief em{font-size:10px}
+ .brief small{font-size:11px}.brief span{gap:4px}
+ .skillButton{padding:6px 9px;min-height:34px;font-size:13px}
+ .seatLegend{font-size:10px}
+}
+@media(max-width:590px){
+ .seatLegend{display:none}
+ .ability{padding:4px 6px;gap:3px}
+ .skillStrip{gap:5px}
+ .skillButton{padding:5px 7px;font-size:12px}
+ .brief small{line-height:1.34}
+ .brief b{font-size:12px}
+ #skillArea .ability:has(.skillButton) em{display:none}
+}
+@media(max-width:380px){
+ .brief small{font-size:10.5px}
+ .skillButton{padding:5px 6px}
+}
+@media(max-height:740px) and (max-width:590px){
+ .arena{height:calc(100svh - 262px)}
+ .ability{min-height:42px}
+ #riddle{padding:13px 17px 16px}
+ .bun{zoom:.8;margin:10px auto 15px}
+ #riddle p{margin:10px auto;font-size:16px}
+ #riddle h2{font-size:22px}
+ .answers{gap:7px;margin-bottom:8px}.answers button{min-height:42px;padding:6px 10px}
+}
+@media(max-height:635px) and (max-width:590px){
+ .arena{height:calc(100svh - 218px);min-height:332px}
+ .brief small{font-size:10px}
+ .ability{padding:3px 5px}
+ .brief em{font-size:9px;padding:1px 2px}
+ .skillButton{padding:5px;font-size:11px}
+ #riddle{max-height:94svh}
+}

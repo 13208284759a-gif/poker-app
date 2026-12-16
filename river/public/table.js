@@ -3,8 +3,9 @@
 // One feed per hand. The server publishes actions, never the contents of a peek.
 // Track IDs instead of inferring bets from stack changes or parsing Chinese logs.
 const tableFX = (() => {
- const skills = { offer:'lan', withdraw:'tang', trust:'man', claim:'zhang' };
+ const skills = { offer:'lan', withdraw:'tang', trust:'man', claim:'zhang',rush:'tang',doubt:'man',quiz:'zhang',right:'zhang',wrong:'zhang' };
  const moves = {
+  rush:['突发恶疾','allin'],doubt:['质疑','win'],quiz:['出题','claim'],right:['答对了','call'],wrong:['答错','withdraw'],
   sb:['小盲','blind'],bb:['大盲','blind'],check:['过牌','check'],fold:['弃牌','fold'],
   bet:['下注','bet'],raise:['加注','raise'],call:['跟注','call'],allin:['全下','allin'],
   buy:['买牌','sale'],pass:['不买','blind'],offer:['50买牌','sale'],reveal:['已亮牌','sale'],
@@ -27,10 +28,13 @@ const tableFX = (() => {
  const svg = key => '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+symbols[key]+'</svg>';
  const amount = e => {
   if(!e.amount||['reveal','withdraw'].includes(e.kind))return '';
-  return (['raise','claim','win','refund'].includes(e.kind)?'+':e.kind==='buy'?'−':'')+fmt(e.amount);
+  return (['raise','claim','win','refund'].includes(e.kind)?'+':['buy','wrong'].includes(e.kind)?'−':'')+fmt(e.amount);
  };
  function describe(e){
   const label=e.isCall?'全下跟注':moves[e.kind][0];
+  if(e.kind==='rush')return '突发恶疾 · 强制全下';
+  if(e.kind==='doubt')return '质疑 · 换 A';
+  if(e.kind==='quiz')return '发动买锅盔谜题';
   if(e.kind==='withdraw')return '撤回 '+fmt(e.amount)+' 并弃牌';
   if(e.kind==='reveal')return '向 '+e.amount+' 位买家亮牌';
   if(e.kind==='offer')return '发动 50买牌';
@@ -48,9 +52,10 @@ const tableFX = (() => {
    (symbols[mark]&&!e.isCall?svg(mark):'')+'<span>'+caption+'</span>'+
    (n?'<b>'+n+'</b>':'')+(e.kind==='raise'?'<small>至 '+fmt(e.to)+'</small>':'')+'</span>';
  }
- let latest=0,clearBanner,clearTags,focus,carry,temporary=new Map();
+ let latest=0,clearBanner,clearTags,focus,carry,temporary=new Map(),followUps=[];
  function reset(){
   clearTimeout(clearBanner);clearTimeout(clearTags);latest=0;
+  followUps.forEach(clearTimeout);followUps=[];voices.stop();
   temporary.clear();focus=carry=null;
   for(const id of ['motion','special','playByPlay'])$(id).replaceChildren();
  }
@@ -68,7 +73,7 @@ const tableFX = (() => {
     if(x.seat!==i)return false;
     if(x.kind==='withdraw'||x.kind==='fold')return true;
     if(['buy','pass','reveal','offer'].includes(x.kind))return offer?x.id>=offer.id:visible(x,now);
-    if(x.kind==='claim')return visible(x,now);
+    if(['claim','rush','doubt','quiz','right','wrong'].includes(x.kind))return visible(x,now);
     if(x.kind==='keep')return false;
     if(x.kind==='allin'&&p.allIn)return true;
     return x.stage===table||(x.id===carry&&visible(x,now));
@@ -94,17 +99,21 @@ const tableFX = (() => {
 
  // The nameplate stays outside the betting controls and the community cards.
  function spotlight(e,s){
-  const role=skills[e.kind],r=ROLES[role];
+  const role=skills[e.kind],r=ROLES[role],quizAnswer=['right','wrong'].includes(e.kind);
+  const title=({rush:'突发恶疾',doubt:'质疑',quiz:'买锅盔谜题',right:'答对了',wrong:'答错了'})[e.kind]||r.skill;
+  const who=quizAnswer?s.game.players[e.seat].name:r.name;
   const copy={
+   rush:'诶呀 我难得想了，推了',doubt:'我日嘛，这牌你打这么多？',
+   quiz:'请 '+s.game.players[e.to]?.name+' 来答题',right:'筹码不变 · 继续牌局',wrong:'支付 '+fmt(e.amount)+' 给张工',
    offer:'每人 50 · 依次决定是否买牌',withdraw:'撤回 '+fmt(e.amount)+' 筹码 · 弃牌',
    trust:'全桌弃牌 · 收下底池 '+fmt(s.game.pot),claim:'从底池领取 +'+fmt(e.amount)+' 筹码'
   }[e.kind];
-  const iconName={offer:'sale',withdraw:'withdraw',trust:'win',claim:'bet'}[e.kind];
+  const iconName={rush:'allin',doubt:'sale',quiz:'bet',right:'call',wrong:'fold',offer:'sale',withdraw:'withdraw',trust:'win',claim:'bet'}[e.kind];
   const panel=$('special');
-  panel.innerHTML='<div class="skillBurst" data-role="'+role+'" style="--tone:'+r.color+'">'+
+  panel.innerHTML='<div class="skillBurst" data-cue="'+e.kind+'" data-role="'+role+'" style="--tone:'+r.color+'">'+
    '<div class="impactLines"></div><div class="ribbon"></div>'+
-   '<div class="heroMedal">'+portrait(role)+'</div>'+
-   '<div class="callText"><strong><span>'+r.name+'</span> '+r.skill+'</strong><small>'+copy+'</small></div>'+
+   '<div class="heroMedal">'+portrait(quizAnswer?s.seats[e.seat]?.role||role:role)+'</div>'+
+   '<div class="callText"><strong><span>'+who+'</span> '+title+'</strong><small>'+copy+'</small></div>'+
    '<div class="sigil">'+svg(iconName)+'</div></div>';
   clearTimeout(clearBanner);
   if(focus)seat(focus.seat)?.classList.remove('casting');
@@ -113,7 +122,7 @@ const tableFX = (() => {
    panel.replaceChildren();seat(e.seat)?.classList.remove('casting');focus=null;
   },2550);
   if(motionOK()){
-   const chord={offer:[740,988],withdraw:[620,415],claim:[784,987,1175],trust:[392,587,784]}[e.kind];
+   const chord={rush:[290,390],doubt:[623,465],quiz:[460,600],right:[600,780],wrong:[360,260],offer:[740,988],withdraw:[620,415],claim:[784,987,1175],trust:[392,587,784]}[e.kind];
    chord.forEach((note,j)=>beep(note,.15,j*.082));
   }
  }
@@ -151,7 +160,13 @@ const tableFX = (() => {
   if(e.kind==='reveal'&&s.game.peek&&s.game.events.findLast(x=>x.seat===s.you)?.kind==='buy'){
    chair.querySelector('.hole .card')?.animate([{transform:'rotateY(90deg) rotate(-8deg)'},{transform:'rotateY(0) rotate(-8deg)'}],{duration:460});
   }
+  if(e.kind==='wrong'&&e.amount)fly(source,seat(e.to)?.querySelector('.avatar'),4,'violetCoin');
   if(!skills[e.kind])return;
+  if(e.kind==='doubt'){
+   chair.querySelectorAll('.hole .card').forEach((el,j)=>el.animate([
+    {filter:'brightness(1)'},{filter:'brightness(1.6)',transform:'perspective(300px) rotateY(87deg) translateY(-6px)'},
+    {filter:'brightness(1)'}],{duration:630,delay:j*65}));
+  }
   const role=skills[e.kind],a=center(source);
   const halo=document.createElement('div');halo.className='halo '+role;
   halo.style.cssText='--tone:'+ROLES[role].color+';left:'+a.x+'px;top:'+a.y+'px';
@@ -183,14 +198,26 @@ const tableFX = (() => {
    if(last){carry=last.id;temporary.set(last.id,now+2700)}
   }
   for(const e of recent){
-   if(['buy','pass','offer','reveal','claim'].includes(e.kind))temporary.set(e.id,now+3000);
+   if(['buy','pass','offer','reveal','claim','rush','doubt','quiz','right','wrong'].includes(e.kind))temporary.set(e.id,now+3000);
   }
-  const major=recent.findLast(e=>skills[e.kind]);
-  if(major)spotlight(major,s);
-  if(focus){
-   const c=seat(focus.seat);
-   if(c){c.style.setProperty('--tone',ROLES[skills[focus.kind]].color);c.classList.add('casting')}
+  const moments=recent.filter(e=>skills[e.kind]);
+  const major=moments.at(-1);
+  function glow(){
+   if(focus){
+    const c=seat(focus.seat);
+    if(c){c.style.setProperty('--tone',ROLES[skills[focus.kind]].color);c.classList.add('casting')}
+   }
   }
+  if(major){
+   followUps.forEach(clearTimeout);followUps=[];
+   spotlight(moments[0],s);
+   // A forced shove can itself trigger MAN. Both lines must get screen time.
+   moments.slice(1).forEach((e,i)=>followUps.push(setTimeout(()=>{
+    spotlight(e,s);glow();
+   },(i+1)*2320)));
+  }
+  voices.sync(recent);
+  glow();
   const closing=events.findLast(e=>!['refund','sb'].includes(e.kind))||events.at(-1);
   const prefix=g.stage!=='done'&&g.stage!==closing.stage?stages[closing.stage]+' · ':'';
   const note=prefix+g.players[closing.seat]?.name+'　'+describe(closing);

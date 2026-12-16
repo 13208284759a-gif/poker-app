@@ -2,14 +2,15 @@
 const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const { randomBytes, randomInt } = require('node:crypto');
-const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount } = require('./engine');
+const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount, quizTargets } = require('./engine');
 const ROLES = require('./public/roles');
 const STACK = 5000, roles=Object.keys(ROLES);
 const assets = new Map(Object.entries({
+  '/skills.js':'skills.js','/skills.css':'skills.css','/voice.js':'voice.js','/chuan.mp3':'chuan.mp3',
   '/table.js':'table.js','/table.css':'table.css',
   '/':'index.html','/roles.js':'roles.js',...Object.fromEntries(roles.map(k=>['/'+k+'.svg',k+'.svg'])), '/app.js':'app.js', '/style.css':'style.css', '/deal.svg':'deal.svg', '/mark.svg':'mark.svg'
 }));
-const types = {html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'};
+const types = {mp3:'audio/mpeg',html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'};
 function fail(message,status=400){throw Object.assign(new Error(message),{status})}
 function send(res,body,status=200){
  if(res.writableEnded || res.destroyed)return;
@@ -33,6 +34,7 @@ function endState(r){
 const human=p=>p && !p.left && !p.bot;
 function snapshot(r,you){
  const game=r.game?view(r.game,you):null;
+ if(game)game.quizTargets=game.quizTargets.filter(i=>!r.seats[i]?.left);
  // A new occupant must never inherit a previous seat's cards.
  if(game && r.dealt[you]!==r.seats[you].key){
    game.handName=''; if(game.players[you] && (!game.result?.showdown||game.players[you].folded))game.players[you].cards=[];
@@ -54,15 +56,26 @@ function elect(r){
 function advance(r,keepClock=false){
  r.trustUsed=r.game.trustUsed;
  const priorDeadline=r.deadline;
+ const now=Date.now();
+ if(r.game.suspended&&!r.quizClock){
+   // Freeze the interrupted decision, including a buy, reveal, or withdrawal.
+   r.quizClock={...r.game.suspended,stage:r.game.stage,remaining:Math.max(0,priorDeadline-now)};
+ }
  while(live(r)&&r.seats[r.game.toAct]?.left){
    const i=r.game.toAct;
    act(r.game,i,...(r.game.pending?fallback(r.game):['fold']));
  }
  r.deadline=0;
+ const resume=r.game.suspended?null:r.quizClock;
+ if(resume)r.quizClock=null;
  if(live(r)){
    const p=r.seats[r.game.toAct];
-   r.deadline=keepClock&&priorDeadline?priorDeadline:Date.now()+(p.bot?randomInt(740,1420):r.seconds*1000);
+   if(resume&&resume.seat===r.game.toAct&&resume.pending===r.game.pending&&resume.stage===r.game.stage){
+     r.deadline=now+resume.remaining;
+   }else if(keepClock&&priorDeadline)r.deadline=priorDeadline;
+   else r.deadline=now+(p.bot?(r.game.pending?.kind==='quiz'?5000:randomInt(740,1420)):r.seconds*1000);
  }else{
+   r.dry=r.game.dry;
    r.game.players.forEach((gp,i)=>{if(gp && r.seats[i])r.seats[i].stack=gp.stack});
    r.seats=r.seats.map(p=>p?.left?null:p);
    if(!playing(r.seats[r.host]))elect(r);
@@ -79,15 +92,16 @@ function next(r,i){
    return {name:p.name,role:p.role,stack:p.stack};
  });
  r.dealt=r.seats.map((p,i)=>seats[i]?p.key:null);
- r.game=start(seats,r.dealer,r.blind,!!r.trustUsed);
+ r.game=start(seats,r.dealer,r.blind,!!r.trustUsed,r.dry);
  r.dealer=r.game.dealer;
  r.hand++;
  advance(r);
 }
-function botTurn(g,i){
+function botTurn(g,i,seats){
  const l=legal(g,i),p=g.players[i],r=randomInt(100);
  if(g.pending){
   switch(g.pending.kind){
+   case 'quiz':return act(g,i,'answer',r<52?'C':r<76?'A':'B');
    case 'reveal':return act(g,i,'reveal',randomInt(2));
    case 'withdraw':return act(g,i,r<68?'withdraw':'keep');
    case 'buy':return act(g,i,r<57?'buy':'pass');
@@ -95,6 +109,10 @@ function botTurn(g,i){
   }
  }
  if(claimAmount(g,i))return act(g,i,'claim');
+ if(p.role==='zhang'&&!g.quizUsed&&r<31){
+   const targets=quizTargets(g,i).filter(j=>!seats[j].left);
+   if(targets.length)return act(g,i,'quiz',targets[randomInt(targets.length)]);
+ }
  if(canOffer(g,i)&&r<26)return act(g,i,'offer');
  if(p.role==='man'&&!g.trustUsed&&l.raise&&r<5)return act(g,i,'allin');
  if(p.role==='tang'&&l.raise&&r<6)return act(g,i,'allin');
@@ -112,7 +130,7 @@ function botTurn(g,i){
 function tick(r,now){
  if(!live(r)||now<r.deadline)return;
  const i=r.game.toAct;
- if(r.seats[i].bot) botTurn(r.game,i);
+ if(r.seats[i].bot) botTurn(r.game,i,r.seats);
  else act(r.game,i,...fallback(r.game));
  advance(r);
 }
@@ -199,7 +217,9 @@ function createServer(){
   }else if(path==='action'){
     if(!live(r)||b.rev!==r.rev)fail('牌局已更新，请重新确认',409);
     const independent=b.action==='claim'&&!r.game.pending;
-    if(i!==r.game.toAct&&!independent)fail('还没轮到你');
+    if(b.action==='quiz'){
+      if(!Number.isInteger(b.amount)||!r.seats[b.amount]||r.seats[b.amount].left)fail('请选择仍在牌桌的玩家');
+    }else if(i!==r.game.toAct&&!independent)fail('还没轮到你');
     try{act(r.game,i,b.action,b.amount)}catch(e){fail(e.message)}
     advance(r,independent);
   }else if(path!=='state'&&path!=='watch')fail('无效操作');
@@ -212,7 +232,7 @@ function createServer(){
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
    const path=req.url.split('?')[0];
    if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/healthz')return send(res,{ok:true,version:'river-four-3'});
+    if(path==='/healthz')return send(res,{ok:true,version:'river-four-4'});
     const asset=assets.get(path);
     if(!asset)fail('未找到',404);
     if(!cache.has(path))cache.set(path,readFileSync(__dirname+'/public/'+asset));

@@ -92,7 +92,7 @@ function commit(g, p, chips) {
   g.pot += chips;
 }
 
-function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
+function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dry = 0) {
   if (!Array.isArray(seats) || seats.length !== 4 ||
       !Number.isInteger(previousDealer) || previousDealer < -1 || previousDealer > 3 ||
       !Number.isSafeInteger(smallBlind) || smallBlind <= 0 || smallBlind > Number.MAX_SAFE_INTEGER / 8) {
@@ -117,6 +117,8 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
     lastRaise: smallBlind * 2, acted: Array(4).fill(null),
     log: [], events: [], result: null, deck: shuffle(),
     trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
+    dry, rush:dry >= 2 && players.some(p => p?.role === 'tang'), rushed:false,
+    doubtUsed:false, quizUsed:false, suspended:null,
     pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
   for (let n = 0; n < 2; n++) {
@@ -130,6 +132,10 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
     record(g, p, i === bb ? 'bb' : 'sb', p.bet, p.bet);
     p.last = (i === bb ? '大盲 ' : '小盲 ') + p.bet + (p.allIn ? ' · 全下' : '');
     log(g, p.name + ' ' + p.last);
+    if (p.allIn && p.role === 'tang' && g.rush) {
+      announceRush(g,p);
+      record(g,p,'allin',p.bet,p.bet);
+    }
   }
   advance(g, bb);
   return g;
@@ -153,6 +159,60 @@ function wait(g,kind,seat,extra={}){
  g.pending={kind,...extra};
  g.toAct=seat;
 }
+
+// Passive effects are resolved by the engine, including for disconnected seats.
+function announceRush(g,p){
+ g.rushed=true;
+ log(g,'小唐发动「突发恶疾」');
+ log(g,'小唐：诶呀 我难得想了，推了');
+ record(g,p,'rush');
+}
+function doubt(g,raiser,increment,potBefore){
+ if(g.doubtUsed || 3*increment<potBefore)return;
+ const man=g.players.find(p=>active(p)&&p!==raiser&&p.role==='man');
+ if(!man)return;
+ g.doubtUsed=true;
+ record(g,man,'doubt');
+ log(g,'MAN 发动「质疑」');
+ log(g,'MAN：我日嘛，这牌你打这么多？');
+ // Never reveal the displaced card, chosen suit or even whether MAN already
+ // held AA. No card may be copied from the board or another player's hand.
+ const low=RANKS.indexOf(man.cards[0][0])<=RANKS.indexOf(man.cards[1][0])?0:1;
+ if(man.cards[low][0]==='A')return;
+ const aces=[];
+ g.deck.forEach((card,i)=>{if(card[0]==='A')aces.push(i)});
+ if(!aces.length)return;
+ const index=aces[randomInt(aces.length)];
+ [man.cards[low],g.deck[index]]=[g.deck[index],man.cards[low]];
+}
+function quizTargets(g,owner){
+ if(g.quizUsed||g.stage==='done'||g.players[owner]?.role!=='zhang')return [];
+ return clockwise(owner).filter(i=>i!==owner&&g.players[i]);
+}
+function quiz(g,owner,target){
+ if(!quizTargets(g,owner).includes(target))throw Error('每手只能向另一名同桌玩家出题一次');
+ g.quizUsed=true;
+ g.suspended={seat:g.toAct,pending:g.pending};
+ wait(g,'quiz',target,{owner});
+ record(g,g.players[owner],'quiz',0,target);
+ log(g,'张工向'+g.players[target].name+'发动「买锅盔谜题」');
+ return g;
+}
+function answer(g,p,option){
+ if(!['A','B','C'].includes(option))throw Error('请从 A、B、C 中选择');
+ const {owner}=g.pending, {seat,pending}=g.suspended;
+ const right=option==='C',cost=right?0:Math.min(50,p.stack);
+ p.stack-=cost;
+ g.players[owner].stack+=cost;
+ if(cost&&!p.stack&&!p.folded)p.allIn=true;
+ record(g,p,right?'right':'wrong',cost,owner);
+ log(g,p.name+' 选择 '+option+(right?'，答对了':'，答错，支付 '+cost+' 给张工'));
+ g.toAct=seat;g.pending=pending;g.suspended=null;
+ // A penalty can make a pending card purchase or betting turn impossible.
+ // Leave mandatory decisions (especially a paid reveal) intact.
+ if(pending?.kind==='buy'&&saleBalance(g,g.players[seat])<50)nextBuyer(g);
+ else if(!pending&&cost&&!p.stack&&!p.folded)advance(g,(seat+3)%4);
+}
 // A paid peek cannot be undone. Reserve only the part of Zhang's fee that
 // would be unfunded if Tang and the responses to his shove were refunded.
 function saleBalance(g,p){
@@ -172,10 +232,12 @@ function canOffer(g,i){
 }
 function nextBuyer(g){
  const a=g.sale;
+ while(a.queue.length&&saleBalance(g,g.players[a.queue[0]])<50)a.queue.shift();
  if(a.queue.length)return wait(g,'buy',a.queue.shift(),{owner:a.owner});
  if(a.paid.length)return wait(g,'reveal',a.owner,{count:a.paid.length});
  log(g,'无人买牌，兰宝无需亮牌');
  g.pending=null;g.toAct=a.owner;g.sale=null;
+ if(!able(g.players[a.owner])){g.offered=false;advance(g,a.owner)}
 }
 function claimAmount(g,i){
  const p=g.players[i];
@@ -223,12 +285,16 @@ function coverFee(g){
 function choice(g,seat,action,amount){
  if(seat!==g.toAct)throw Error('请等待其他玩家决定');
  const p=g.players[seat],kind=g.pending.kind;
- if(kind==='buy'){
+ if(kind==='quiz'){
+  if(action!=='answer')throw Error('请先回答买锅盔谜题');
+  answer(g,p,amount);
+ }else if(kind==='buy'){
   if(!['buy','pass'].includes(action))throw Error('请选择买牌或跳过');
   if(action==='buy'){
     if(saleBalance(g,p)<50)throw Error('可用筹码不足');
     p.stack-=50;if(p.stack===0)p.allIn=true;
-    g.players[g.sale.owner].stack+=50;g.sale.paid.push(seat);
+    const seller=g.players[g.sale.owner];
+    seller.stack+=50;seller.allIn=false;g.sale.paid.push(seat);
     record(g,p,'buy',50);
     log(g,p.name+' 支付 50 给兰宝');
   }else{
@@ -244,6 +310,7 @@ function choice(g,seat,action,amount){
   g.sale=null;g.pending=null;
   log(g,'兰宝已向付费玩家展示一张牌');
   g.notice='兰宝已向买家亮牌';
+  if(!able(p)){g.offered=false;advance(g,seat)}
  }else if(kind==='withdraw'){
   if(action!=='withdraw'&&action!=='keep')throw Error('请确认是否撤回全下');
   const t=g.threat;g.pending=null;g.threat=null;
@@ -281,6 +348,7 @@ function choice(g,seat,action,amount){
 }
 function fallback(g){
  const kind=g.pending?.kind;
+ if(kind==='quiz')return ['answer','A'];
  if(kind==='reveal')return ['reveal',randomInt(2)];
  if(kind==='withdraw')return ['keep'];
  if(kind)return ['pass'];
@@ -288,6 +356,7 @@ function fallback(g){
 }
 
 function act(g, seat, action, amount) {
+  if (action==='quiz')return quiz(g,seat,amount);
   if (g.pending) return choice(g,seat,action,amount);
   if (action==='claim'){
     claim(g,seat);
@@ -304,7 +373,7 @@ function act(g, seat, action, amount) {
   if (!l) throw new Error('现在不轮到你行动');
   const p = g.players[seat];
   const shove=action==='allin'||(action==='raise'&&amount===l.max);
-  const threat=shove&&p.role==='tang'&&l.raise ? {
+  const threat=shove&&p.role==='tang'&&!g.rush&&l.raise ? {
     seat,bets:g.players.map(q=>q?.bet||0),currentBet:g.currentBet,lastRaise:g.lastRaise,acted:g.acted.slice()
   }:null;
   if (action === 'allin') {
@@ -312,6 +381,7 @@ function act(g, seat, action, amount) {
     action = l.max <= g.currentBet ? 'call' : 'raise';
     amount = l.max;
   }
+  const potBefore=g.pot, priorBet=g.currentBet;
   switch (action) {
     case 'fold':
       p.folded = true;
@@ -347,6 +417,7 @@ function act(g, seat, action, amount) {
     default: throw new Error('无效操作');
   }
   log(g, p.name + ' ' + p.last);
+  if(action==='raise')doubt(g,p,amount-priorBet,potBefore);
   g.acted[seat] = g.currentBet;
   g.offered=false;
   if(shove && p.role==='man' && !g.trustUsed){
@@ -391,6 +462,13 @@ function advance(g, from) {
       });
       if (next !== undefined) {
         g.toAct = next;
+        if(g.rush&&!g.rushed&&g.players[next].role==='tang'){
+          announceRush(g,g.players[next]);
+          // With only shorter opponents already all in, the excess is
+          // uncallable. Commit the effective stack without creating a side pot.
+          const l=legal(g,next);
+          return act(g,next,l.allin?'allin':'call');
+        }
         return;
       }
     }
@@ -459,6 +537,11 @@ function settle(g, live) {
     seat, amount, hand: ranks.get(g.players[seat]).name
   }));
   g.result = { showdown, winners, pots };
+  const tang=g.players.find(p=>p?.role==='tang');
+  if(tang){
+    const collected=winners.some(w=>w.seat===tang.seat&&w.amount>0);
+    g.dry=g.rush||collected?0:Math.min(2,g.dry+1);
+  }
   for (const w of winners) {
     log(g, g.players[w.seat].name + ' 赢得 ' + w.amount + ' · ' + w.hand);
   }
@@ -476,6 +559,7 @@ function view(g, seat) {
   return {
     players, dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise,
     events: g.events.map(event => ({ ...event })),
+    dry:g.dry,rush:g.rush,doubtUsed:g.doubtUsed,quizUsed:g.quizUsed,quizTargets:quizTargets(g,seat),
     pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
     claim:claimAmount(g,seat),claimed:g.claimed,fee:g.fee,trustUsed:g.trustUsed,trustSeat:g.trustSeat,
     peek:g.peeks[seat]||null,notice:g.notice,
@@ -484,4 +568,4 @@ function view(g, seat) {
   };
 }
 
-module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount };
+module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount, quizTargets };

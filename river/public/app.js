@@ -27,7 +27,7 @@ let join=false,state=null,auth=null,watcher=null,submitting=false,timer,offset=0
 const stages={preflop:'翻牌前',flop:'翻牌',turn:'转牌',river:'河牌',done:'本手结算'};
 const suits={s:'♠',h:'♥',c:'♣',d:'♦'};
 function soundIcon(){$('sound').innerHTML=icon(sound?'music':'mute');$('sound').setAttribute('aria-pressed',sound)}
-function enableAudio(){try{if(sound){audio=audio||new AudioContext();audio.resume()}}catch{}}
+function enableAudio(){try{if(sound){audio=audio||new AudioContext();audio.resume().catch(()=>{});voices.mount(audio)}}catch{}}
 function beep(freq=520,len=.12,delay=0){
  if(!sound||!audio)return;
  const o=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+delay;
@@ -45,7 +45,7 @@ function ask(title,info,ok,fn,red=false){
 }
 $('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const b=e.target.getBoundingClientRect();if(e.clientX<b.x||e.clientX>b.right||e.clientY<b.y||e.clientY>b.bottom)e.target.close()}};
-$('sound').onclick=()=>{sound=!sound;save('riverSound',sound?'on':'off');enableAudio();soundIcon();beep()};
+$('sound').onclick=()=>{sound=!sound;save('riverSound',sound?'on':'off');if(!sound)voices.stop();enableAudio();soundIcon();beep()};
 $('rules').onclick=()=>dialog('玩法说明',roleGuide()+'<h3>牌桌规则</h3><p>2–4 人无限注德州，筹码仅用于娱乐。每人两张底牌，从底牌和五张公共牌里选最强的五张。</p><p>按钮 D 每手顺时针移动。小盲、大盲先下盲注，翻牌前由大盲的下一位先行动。单挑时庄家下小盲，翻牌后由大盲先行动。</p><p>翻牌、转牌、河牌依次发出 3、1、1 张。每轮可以过牌、跟注、加注、全下或弃牌。加注数字为本轮下注总额。超时能过牌则过牌，否则弃牌。</p><p>多人全下按投入分池，同牌力平分，余筹按庄家左侧起顺时针分配。每人 5,000 筹码，不能补码。归零后淘汰，最后一位持有筹码的玩家获胜。</p><h3>牌型由强到弱</h3>'+['皇家同花顺|A♠ K♠ Q♠ J♠ 10♠','同花顺|9♥ 8♥ 7♥ 6♥ 5♥','四条|8♠ 8♥ 8♣ 8♦ K♣','葫芦|K♥ K♦ K♠ 4♥ 4♠','同花|A♣ J♣ 8♣ 4♣ 2♣','顺子|6♣ 5♥ 4♠ 3♦ 2♠','三条|7♥ 7♠ 7♦ A♣ 2♥','两对|Q♦ Q♥ 9♣ 9♦ 6♣','一对|J♠ J♦ A♣ 6♣ 3♠','高牌|A♠ Q♥ 9♥ 5♣ 3♦'].map(v=>'<div class="item">'+v.replace('|','<span>')+'</span></div>').join(''));
 $('history').onclick=()=>{
  const g=state.game;dialog('第 '+state.hand+' 手 · 牌局记录',g?g.log.map(s=>'<div class="item">'+esc(s)+'</div>').join('')+(g.result?.pots.map((p,i)=>'<p>'+(i?'边池 '+i:'主池')+' · '+fmt(p.amount)+' → '+p.winners.map(k=>esc(g.players[k].name)).join('、')+'</p>').join('')||''):'<p>等待房主发牌</p>');
@@ -70,7 +70,7 @@ function options(current,blocked,inRoom=false){
 function renderPicker(){
  if(taken.includes(role))role=roleList.find(k=>!taken.includes(k))||role;
  $('rolePicker').innerHTML=options(role,taken);
- $('roleHint').innerHTML=taken.length===4?'本桌已满，请换一个房间。':'<b>'+ROLES[role].skill+'</b> '+skillText(role);
+ $('roleHint').innerHTML=taken.length===4?'本桌已满，请换一个房间。':skillText(role);
 }
 async function loadAvailability(){
  const id=++lookupId,code=$('code').value;
@@ -94,8 +94,10 @@ async function post(path,body,signal){
  return data;
 }
 function connect(ok){$('linkState').classList.toggle('retry',!ok);$('linkState').innerHTML='<b></b>'+(ok?'已连接':'重新连接中')}
+$('riddle').oncancel=e=>e.preventDefault();
+document.addEventListener('pointerdown',()=>{if(sound&&(!audio||audio.state!=='running'))enableAudio()},{passive:true});
 function lobby(){
- tableFX.reset();
+ tableFX.reset();voices.stop();$('riddle').close();$('riddle').replaceChildren();
  if(watcher)watcher.abort();clearTimeout(timer);$('toast').className='';
  if(auth&&safeGet(SAVE)===JSON.stringify(auth))save(SAVE,null);
  save(SAVE,null,true);state=null;auth=null;submitting=false;
@@ -174,47 +176,15 @@ function update(s){
  if($('modal').open&&($('modal').dataset.type==='confirm'||(g?.toAct===s.you&&g.pending)))$('modal').close();
  const streetChanged=s.hand!==state?.hand||g?.stage!==prev?.stage;
  const old=state;
+ if($('modal').dataset.type==='targets'&&(!g?.quizTargets?.length||s.hand!==old?.hand))$('modal').close();
  state=s;draw(streetChanged);
  tableFX.sync(s,old);
 }
-function skillText(key){
- return ({
-  lan:'行动前可卖牌。对手依次选择，每人付你 50，只有买家能看你指定的同一张牌。',
-  tang:'主动全下被跟注，可撤回本手全部下注（含盲注）并弃牌。',
-  man:'整局限一次。首次主动全下，其他人自动说“信任！”并弃牌。普通跟注不触发。',
-  zhang:'翻牌圈可领取一次当前底池的 5%，向下取整。无需等到自己行动。'
- })[key];
-}
-function roleGuide(){
- return roleList.map(k=>'<div class="person">'+portrait(k)+'<div><b>'+ROLES[k].name+' · '+ROLES[k].skill+'</b>'+skillText(k)+'</div></div>').join('')+'<p>兰宝直接下注即跳过技能。买牌或领取超时默认放弃，亮牌超时随机选一张。小唐超时保留全下，撤回时，跟注和后续加注一并退回，其他人按原下注额继续。买牌费单独结算，不随下注撤回。</p><p>如果小唐撤回后底池不够支付工程款，张工只退回差额。撤回结果确定前，这部分筹码不能用来买牌。</p>';
-}
 function cardName(c){return (c[0]==='T'?'10':c[0])+suits[c[1]]}
-function statusLine(s){
- const g=s.game,r=s.seats[s.you].role,hero=ROLES[r],me=g?.players[s.you],q=g?.pending;
- let info='',cta='';
- const myTurn=g?.toAct===s.you;
- if(!g)info='点击查看四人技能';
- else if(q){
-   info=({buy:'兰宝发起 50买牌',reveal:'兰宝正在选牌',withdraw:'小唐考虑撤回全下',dividend:'张工可领取工程款'})[q.kind];
- }else if(g.result){
-   info=g.trustSeat!=null?'MAN 发动信任！':g.notice||'本手结束';
- }else if(!me)info='本手观战';
- else if(me.folded)info='已弃牌';
- else if(r==='lan'){
-   if(g.canOffer){info='直接行动可跳过';cta=btn('offer','发动 50买牌','skillButton')}
-   else info=myTurn?'继续正常行动':'轮到你时可卖牌';
- }else if(r==='tang')info='主动全下被跟注后可撤回';
- else if(r==='man')info=g.trustUsed?'本局已使用':'剩余 1 次 · 主动全下触发';
- else if(r==='zhang'){
-   if(g.claim>0){info='底池的 5%';cta=btn('claim','领取 '+fmt(g.claim),'skillButton')}
-   else info=g.claimed?'本手已领取 '+fmt(g.fee):g.stage==='preflop'?'翻牌圈可领取底池的 5%':g.stage==='flop'?'底池未满 20':'翻牌圈已结束';
- }
- const peek=g?.peek?'<span class="peek">兰宝 <b>'+cardName(g.peek)+'</b></span>':'';
- return '<button class="myRole" data-do="guide" style="--accent:'+hero.color+'">'+portrait(r)+hero.skill+'</button><span class="skillNote">'+esc(info)+'</span>'+peek+cta;
-}
 function skillDock(s){
  const g=s.game,q=g.pending,own=g.toAct===s.you,p=g.players[g.toAct],me=g.players[s.you];
  let prompt,actions='';
+ if(q.kind==='quiz')return '<div class="watchText">买锅盔谜题 · 下注暂停</div>';
  if(q.kind==='buy'){
    prompt=own?'花 50 看兰宝的一张底牌？':'等待'+p.name+'决定是否买牌';
    if(own)actions=btn('pass','不买','soft')+btn('buy','支付 50');
@@ -246,8 +216,8 @@ function chair(i,pos){
  const last=p.stack===0&&(!gp||g?.result)?'已淘汰':!p.online?'已离线':!g?(s.host===i?'房主':'已入座'):!gp?'等待下一手':'';
  const cards=gp?'<div class="hole">'+(gp.cards.length?gp.cards.map(c=>card(c)).join(''):p.role==='lan'&&g.peek?card(g.peek)+card():card()+card())+'</div>':'';
  return '<div data-seat="'+i+'" class="chair pos'+pos+(acting?' acting':'')+(gp?.folded?' folded':'')+(won?' winner':'')+'">'+
- cards+'<div class="seatInfo"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div><div class="tagSlot"></div></div>'+
- (gp&&g.trustSeat!=null&&i!==g.trustSeat?'<div class="bubble">信任！</div>':'')+'<div class="last">'+esc(last)+'</div></div>';
+ cards+'<div class="seatInfo" data-do="guide'+p.role+'" title="查看'+p.name+'的技能"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div><div class="tagSlot"></div></div>'+
+ (gp&&g.trustSeat!=null&&i!==g.trustSeat?'<div class="bubble">信任！</div>':'')+'<div class="last">'+(last?esc(last):'<span class="seatLegend">'+tagline[p.role]+'</span>')+'</div></div>';
 }
 const btn=(id,txt,cls='gold')=>'<button data-do="'+id+'" class="'+cls+'">'+txt+'</button>';
 function draw(animate){
@@ -258,12 +228,13 @@ function draw(animate){
  const chairs=[0,1,2,3].map(pos=>chair((s.you+pos)%4,pos)).join('');
  $('chairs').innerHTML=chairs;
  $('skillArea').innerHTML=statusLine(s);
+ renderQuiz(s);
  if(!g){
   $('center').innerHTML='<div class="roomLabel">房间号</div><button class="number" data-do="copy">'+s.code+icon('copy')+'</button><div class="waitText">'+players+' / 4 人已入座</div><button class="change" data-do="change">更换角色</button>';
  }else{
   let board='';
   for(let j=0;j<5;j++)board+=g.board[j]?card(g.board[j],animate&&(g.stage==='flop'||g.stage==='done'||j===g.board.length-1)):'<div class="card blank"></div>';
-  $('center').innerHTML='<div class="pot"><i class="chip"></i> 底池 <b>'+fmt(g.pot)+'</b></div><div class="board">'+board+'</div><div class="stage">'+stages[g.stage]+'</div>';
+  $('center').innerHTML='<div class="pot"><i class="chip"></i> 底池 <b>'+fmt(g.pot)+'</b></div><div class="board">'+board+'</div><div class="stage">'+stages[g.stage]+(g.peek?'<span class="seenCard">兰宝 '+cardName(g.peek)+'</span>':'')+'</div>';
  }
  const next=btn('start',s.hand?'下一手':'开始发牌');
  let html='';
@@ -331,7 +302,13 @@ document.addEventListener('click',e=>{
   $('switcher').onclick=e=>{const el=e.target.closest('[data-switch]');if(!el||el.disabled)return;$('modal').close();command('role',{role:el.dataset.switch})};
   return;
  }
- if(a==='guide')return dialog('角色技能',roleGuide());
+ if(a.startsWith('guide'))return dialog('角色技能',roleGuide(a.slice(5)));
+ if(a==='soundQuiz'){$('sound').click();b.innerHTML=icon(sound?'music':'mute');return}
+ if(a==='quiz')return targets();
+ if(/^target[0-3]$/.test(a)){
+  $('modal').close();return command('action',{action:'quiz',amount:+a.slice(-1)});
+ }
+ if(/^answer[ABC]$/.test(a))return command('action',{action:'answer',amount:a.slice(-1)});
  if(a==='start')return command('start');
  if(['claim','withdraw','keep','offer','pass','buy'].includes(a))return command('action',{action:a});
  if(a==='reveal0'||a==='reveal1')return command('action',{action:'reveal',amount:+a.slice(-1)});

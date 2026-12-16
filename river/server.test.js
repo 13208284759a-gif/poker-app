@@ -328,3 +328,132 @@ test('Before the deal a released role gets a new session; last player wins after
   await call(host, 'start', {}, true);
   await post('join', { code }, true);
 });
+
+test('Zhang can interrupt another seat exactly once, and the answer resumes its remaining clock', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const { host, call, act, fill, state } = await table(t);
+  await fill();
+  const start = (await call(host, 'start')).state;
+  const before = await act(start, 'call');
+  assert.equal(before.game.toAct, 0);
+  assert.deepEqual(before.game.quizTargets.slice().sort(), [0, 1, 2]);
+  for (const i of [0, 1, 2]) assert.deepEqual((await state(i)).game.quizTargets, []);
+  const quiz = { action: 'quiz', amount: 1, rev: before.rev };
+  await call(2, 'action', quiz, true);
+  await call(3, 'action', { ...quiz, amount: 3 }, true);
+  now += 4000;
+  const remaining = before.deadline - now;
+  const asked = (await call(3, 'action', quiz)).state;
+  assert.equal(asked.game.pending.kind, 'quiz');
+  assert.equal(asked.game.pending.owner, 3);
+  assert.equal(asked.game.toAct, 1);
+  assert.equal(asked.game.quizUsed, true);
+  assert.deepEqual(asked.game.quizTargets, []);
+  const answer = { action: 'answer', amount: 'A', rev: asked.rev };
+  await call(0, 'action', answer, true);
+  await call(1, 'action', { ...answer, amount: 'D' }, true);
+  await call(1, 'action', { action: 'fold', rev: asked.rev }, true);
+  now += 6000;
+  const resumed = (await call(1, 'action', answer)).state;
+  assert.equal(resumed.game.pending, null);
+  assert.equal(resumed.game.toAct, before.game.toAct);
+  assert.equal(resumed.deadline - now, remaining);
+  assert.equal(resumed.game.pot, before.game.pot);
+  assert.equal(resumed.seats[1].stack, before.seats[1].stack - 50);
+  assert.equal(resumed.seats[3].stack, before.seats[3].stack + 50);
+  assert.equal(resumed.game.events.at(-1).kind, 'wrong');
+  await call(1, 'action', answer, true);
+  await call(3, 'action', { ...quiz, rev: resumed.rev }, true);
+  assert.equal((await state(3)).rev, resumed.rev);
+});
+
+test('A quiz during a card sale preserves the buyer prompt; C costs nothing and B transfers 50', async t => {
+  const { host, call, act, fill } = await table(t);
+  await fill();
+  let s = (await call(host, 'start')).state;
+  s = await act(s, 'call');
+  s = await act(s, 'offer');
+  assert.equal(s.game.pending.kind, 'buy');
+  const before = s;
+  s = (await call(3, 'action', { action: 'quiz', amount: 2, rev: s.rev })).state;
+  s = await act(s, 'answer', 'C');
+  assert.equal(s.game.events.at(-1).kind, 'right');
+  assert.deepEqual(s.game.pending, before.game.pending);
+  assert.equal(s.game.toAct, before.game.toAct);
+  assert.deepEqual(s.seats, before.seats);
+  while (s.game.pending?.kind === 'buy') s = await act(s, 'pass');
+  for (let i = 0; i < 3; i++) s = await act(s, 'fold');
+  assert.equal(s.game.stage, 'done');
+  s = (await call(host, 'start')).state;
+  assert.equal(s.game.quizUsed, false);
+  const stacks = s.seats.map(p => p.stack);
+  s = (await call(3, 'action', { action: 'quiz', amount: 0, rev: s.rev })).state;
+  s = await act(s, 'answer', 'B');
+  assert.equal(s.game.events.at(-1).kind, 'wrong');
+  assert.equal(s.seats[0].stack, stacks[0] - 50);
+  assert.equal(s.seats[3].stack, stacks[3] + 50);
+});
+
+test('Two losing deals force Tang to shove at the first opportunity with no withdrawal on a call', async t => {
+  const { host, call, act, fill, state } = await table(t);
+  await fill();
+  for (let hand = 1; hand <= 2; hand++) {
+    let s = (await call(host, 'start')).state;
+    assert.equal(s.game.dry, hand - 1);
+    assert.equal(s.game.rush, false);
+    for (let i = 0; i < 3; i++) s = await act(s, 'fold');
+    assert.equal(s.game.stage, 'done');
+    assert.ok(s.game.result.winners.every(w => w.seat !== 1));
+    assert.equal(s.game.dry, hand);
+    assert.equal((await state(1)).game.dry, hand);
+  }
+  // With the button at seat 2, seat 1 opens preflop; the server must already have acted.
+  let s = (await call(host, 'start')).state;
+  assert.equal(s.game.rush, true);
+  assert.equal(s.game.players[1].allIn, true);
+  assert.equal(s.game.players[1].stack, 0);
+  assert.equal(s.game.toAct, 2);
+  assert.deepEqual(s.game.events.filter(e => e.seat === 1).map(e => e.kind), ['rush', 'allin']);
+  s = await act(s, 'call');
+  assert.equal(s.game.pending, null);
+  await call(1, 'action', { action: 'withdraw', rev: s.rev }, true);
+  s = await act(s, 'fold');
+  s = await act(s, 'fold');
+  assert.equal(s.game.stage, 'done');
+  assert.equal(s.game.dry, 0);
+  assert.equal(s.seats.reduce((sum, p) => sum + p.stack, 0), TOTAL);
+});
+
+test('MAN reacts once at an exact one-third raise and keeps both hole cards private', async t => {
+  const { host, call, act, fill, state, players } = await table(t);
+  await fill();
+  let s = (await call(host, 'start')).state;
+  for (const a of ['call', 'call', 'call', 'check']) s = await act(s, a);
+  assert.equal(s.game.pot, 40);
+  const prior = await Promise.all(players.map((_, i) => state(i)));
+  s = await act(s, 'raise', 13);
+  assert.equal(s.game.doubtUsed, false);
+  s = await act(s, 'call');
+  assert.equal(s.game.doubtUsed, false);
+  assert.equal(s.game.pot, 66);
+  s = await act(s, 'raise', 35); // +22, exactly one third of 66.
+  assert.equal(s.game.doubtUsed, true);
+  const after = await Promise.all(players.map((_, i) => state(i)));
+  const cards = after.map((v, i) => v.game.players[i].cards);
+  const before = prior.map((v, i) => v.game.players[i].cards);
+  assert.equal(new Set([...cards.flat(), ...s.game.board]).size, 11);
+  // One card has been burned. With fewer than three aces visible at least one is still undealt.
+  const aces = list => list.filter(c => c[0] === 'A').length;
+  if (aces([...before.flat(), ...s.game.board]) < 3) {
+    assert.equal(aces(cards[2]), Math.min(2, aces(before[2]) + 1));
+  }
+  for (const i of [0, 1, 3]) {
+    assert.deepEqual(cards[i], before[i]);
+    assert.deepEqual(after[i].game.players[2].cards, []);
+    for (const c of cards[2]) assert.ok(!JSON.stringify(after[i]).includes(JSON.stringify(c)));
+  }
+  s = await act(s, 'raise', 75); // +40, another qualifying raise.
+  assert.equal(s.game.events.filter(e => e.kind === 'doubt').length, 1);
+  assert.deepEqual((await state(2)).game.players[2].cards, cards[2]);
+});
