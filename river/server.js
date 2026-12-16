@@ -2,9 +2,11 @@
 const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const { randomBytes, randomInt } = require('node:crypto');
-const { start, act, view, legal, evaluate } = require('./engine');
+const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount } = require('./engine');
+const ROLES = require('./public/roles');
+const STACK = 5000, roles=Object.keys(ROLES);
 const assets = new Map(Object.entries({
-  '/':'index.html', '/app.js':'app.js', '/style.css':'style.css', '/deal.svg':'deal.svg', '/mark.svg':'mark.svg'
+  '/':'index.html','/roles.js':'roles.js',...Object.fromEntries(roles.map(k=>['/'+k+'.svg',k+'.svg'])), '/app.js':'app.js', '/style.css':'style.css', '/deal.svg':'deal.svg', '/mark.svg':'mark.svg'
 }));
 const types = {html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'};
 function fail(message,status=400){throw Object.assign(new Error(message),{status})}
@@ -13,11 +15,20 @@ function send(res,body,status=200){
  res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
  res.end(JSON.stringify(body));
 }
-function player(name,stack,bot=false){
- return {name,stack,bot,online:true,seen:Date.now(),key:randomBytes(24).toString('hex'),left:false};
+function player(role,bot=false){
+ if(!roles.includes(role))fail('请选择角色');
+ const name=ROLES[role].name;
+ return {name,role,stack:STACK,bot,online:true,seen:Date.now(),key:randomBytes(24).toString('hex'),left:false};
 }
 const live=r=>r.game && r.game.stage!=='done';
 const eligible=p=>p && !p.left && p.online;
+const playing=p=>p&&!p.left&&p.stack>0;
+function endState(r){
+ if(!r.hand||live(r))return null;
+ const remaining=r.seats.filter(playing);
+ if(remaining.length>1 && (!r.practice||remaining.some(human)))return null;
+ return {winner:remaining.length===1?remaining[0].name:null};
+}
 const human=p=>p && !p.left && !p.bot;
 function snapshot(r,you){
  const game=r.game?view(r.game,you):null;
@@ -26,7 +37,7 @@ function snapshot(r,you){
    game.handName=''; if(game.players[you] && (!game.result?.showdown||game.players[you].folded))game.players[you].cards=[];
  }
  return {code:r.code,you,host:r.host,hand:r.hand,rev:r.rev,practice:r.practice,blind:r.blind,stack:r.stack,
-  seats:r.seats.map((p,i)=>p&&!p.left?{name:p.name,stack:live(r)&&game.players[i]?game.players[i].stack:p.stack,online:p.online,bot:p.bot}:null),
+  ended:endState(r),seats:r.seats.map((p,i)=>p&&!p.left?{name:p.name,role:p.role,stack:live(r)&&game.players[i]?game.players[i].stack:p.stack,online:p.online,bot:p.bot}:null),
   game,deadline:r.deadline,now:Date.now(),seconds:r.seconds};
 }
 function publish(r){
@@ -34,42 +45,58 @@ function publish(r){
  for(const finish of Array.from(r.waiting))finish();
 }
 function elect(r){
- let host=r.seats.findIndex(p=>human(p)&&p.online);
+ let host=r.seats.findIndex(p=>human(p)&&p.online&&p.stack>0);
+ if(host<0)host=r.seats.findIndex(p=>human(p)&&p.online);
  if(host<0)host=r.seats.findIndex(human);
  r.host=host;
 }
-function advance(r){
+function advance(r,keepClock=false){
+ r.trustUsed=r.game.trustUsed;
+ const priorDeadline=r.deadline;
  while(live(r)&&r.seats[r.game.toAct]?.left){
    const i=r.game.toAct;
-   act(r.game,i,'fold');
+   act(r.game,i,...(r.game.pending?fallback(r.game):['fold']));
  }
  r.deadline=0;
  if(live(r)){
    const p=r.seats[r.game.toAct];
-   r.deadline=Date.now()+(p.bot?randomInt(730,1300):r.seconds*1000);
+   r.deadline=keepClock&&priorDeadline?priorDeadline:Date.now()+(p.bot?randomInt(740,1420):r.seconds*1000);
  }else{
    r.game.players.forEach((gp,i)=>{if(gp && r.seats[i])r.seats[i].stack=gp.stack});
    r.seats=r.seats.map(p=>p?.left?null:p);
+   if(!playing(r.seats[r.host]))elect(r);
  }
  publish(r);
 }
 function next(r,i){
  if(i!==r.host)fail('请等待房主发牌');
  if(live(r))fail('本手尚未结束');
- if(r.seats.filter(eligible).length<2)fail('至少两人在线才能发牌');
+ if(endState(r))fail('本局已经结束，请另开新房');
+ if(r.seats.filter(p=>eligible(p)&&playing(p)).length<2)fail('至少两人在线才能发牌');
  const seats=r.seats.map(p=>{
-   if(!eligible(p))return null;
-   if(p.stack===0)p.stack=r.stack;
-   return {name:p.name,stack:p.stack};
+   if(!eligible(p)||!playing(p))return null;
+   return {name:p.name,role:p.role,stack:p.stack};
  });
  r.dealt=r.seats.map((p,i)=>seats[i]?p.key:null);
- r.game=start(seats,r.dealer,r.blind);
+ r.game=start(seats,r.dealer,r.blind,!!r.trustUsed);
  r.dealer=r.game.dealer;
  r.hand++;
  advance(r);
 }
 function botTurn(g,i){
  const l=legal(g,i),p=g.players[i],r=randomInt(100);
+ if(g.pending){
+  switch(g.pending.kind){
+   case 'reveal':return act(g,i,'reveal',randomInt(2));
+   case 'withdraw':return act(g,i,r<68?'withdraw':'keep');
+   case 'buy':return act(g,i,r<57?'buy':'pass');
+   case 'dividend':return act(g,i,'claim');
+  }
+ }
+ if(claimAmount(g,i))return act(g,i,'claim');
+ if(canOffer(g,i)&&r<26)return act(g,i,'offer');
+ if(p.role==='man'&&!g.trustUsed&&l.raise&&r<5)return act(g,i,'allin');
+ if(p.role==='tang'&&l.raise&&r<6)return act(g,i,'allin');
  const [a,b]=p.cards;
  const rank=c=>'23456789TJQKA'.indexOf(c[0])+2;
  const strength=g.board.length?Math.floor(evaluate([...p.cards,...g.board]).score/15**5)
@@ -85,14 +112,8 @@ function tick(r,now){
  if(!live(r)||now<r.deadline)return;
  const i=r.game.toAct;
  if(r.seats[i].bot) botTurn(r.game,i);
- else act(r.game,i,legal(r.game,i).check?'check':'fold');
+ else act(r.game,i,...fallback(r.game));
  advance(r);
-}
-function normalize(name){
- if(typeof name!=='string')fail('请填写昵称');
- name=name.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu,'').trim();
- if(!name||[...name].length>10)fail('昵称需要 1–10 个字');
- return name;
 }
 function createServer(){
  const rooms=new Map(),limits=new Map(),cache=new Map();
@@ -109,14 +130,15 @@ function createServer(){
   const now=Date.now();
   if(path==='create'){
    if(rooms.size>=500)fail('牌桌已满，请稍后再试');
-   const {stack=1000,blind=5,seconds=30,practice=false}=b;
-   if(![500,1000,2000,5000,10000].includes(stack)||![1,2,5,10,25,50].includes(blind)||![15,30,60].includes(seconds)||typeof practice!=='boolean')fail('设置有误');
-   const p=player(normalize(b.name),stack);
+   const {blind=5,seconds=30,practice=false}=b;
+   const stack=STACK;
+   if(![1,2,5,10,25,50].includes(blind)||![15,30,60].includes(seconds)||typeof practice!=='boolean')fail('设置有误');
+   const p=player(b.role??roles[0]);
    let code;do{code=String(randomInt(100000,1000000))}while(rooms.has(code));
    const r={code,practice,hand:0,host:0,rev:1,game:null,dealer:-1,deadline:0,seen:now,seconds,stack,blind,
     seats:[p,null,null,null],waiting:new Set()};
    if(practice){
-    ['阿森','小满','老周'].forEach((n,i)=>{r.seats[i+1]=player(n+'·AI',stack,true)});
+    roles.filter(k=>k!==p.role).forEach((k,i)=>{r.seats[i+1]=player(k,true)});
     next(r,0);
    }
    rooms.set(code,r);
@@ -124,15 +146,16 @@ function createServer(){
   }
   const code=String(b.code||'');
   const r=rooms.get(code);
-  if(!r || (path==='join'&&r.practice))fail('找不到房间，请核对房间号或重新建房',404);
+  if(!r || (['join','roles'].includes(path)&&r.practice))fail('找不到房间，请核对房间号或重新建房',404);
   tick(r,now);
-  if(path==='join'){
-   const name=normalize(b.name);
-   if(live(r))fail('本手正在进行，请在结算后加入',409);
-   if(r.seats.some(p=>p?.name===name))fail('昵称已使用，请换一个');
+  if(path==='join'||path==='roles'){
+   if(r.hand)fail('牌局已开始，不能中途补位。原玩家请从原设备返回',409);
+   const taken=r.seats.filter(Boolean).map(p=>p.role);
+   if(path==='roles')return send(res,{taken});
+   if(taken.includes(b.role))fail('这个角色已有人选择，请换一个',409);
    const i=r.seats.indexOf(null);
    if(i<0)fail('本桌已满 4 人');
-   const p=player(name,r.stack);
+   const p=player(b.role??roles.find(k=>!taken.includes(k)));
    r.seats[i]=p;
    if(!eligible(r.seats[r.host]))elect(r);
    r.seen=now;publish(r);
@@ -142,8 +165,9 @@ function createServer(){
   if(i<0)fail('座位已释放，请重新加入',401);
   const p=r.seats[i];
   p.seen=r.seen=now;
-  if(!p.online){p.online=true;if(!eligible(r.seats[r.host]))elect(r);publish(r)}
+  if(!p.online){p.online=true;if(!eligible(r.seats[r.host])||(!live(r)&&!playing(r.seats[r.host])))elect(r);publish(r)}
   if(path==='leave'){
+    // A player cannot forfeit a committed hand to escape the bet or reset a skill.
     p.left=true;p.online=false;
     if(r.host===i)elect(r);
     if(!r.seats.some(human))remove(r);
@@ -164,14 +188,19 @@ function createServer(){
     r.waiting.add(finish);
     return;
   }
-  if(path==='start'){
+  if(path==='role'){
+    if(r.hand)fail('开局后不能再换角色');
+    if(!roles.includes(b.role)||r.seats.some(x=>x!==p&&x?.role===b.role))fail('请选择空闲角色',409);
+    p.role=b.role;p.name=ROLES[b.role].name;publish(r);
+  }else if(path==='start'){
     if(b.rev!=null&&b.rev!==r.rev)fail('房间已更新，请重试',409);
     next(r,i);
   }else if(path==='action'){
     if(!live(r)||b.rev!==r.rev)fail('牌局已更新，请重新确认',409);
-    if(i!==r.game.toAct)fail('还没轮到你');
+    const independent=b.action==='claim'&&!r.game.pending;
+    if(i!==r.game.toAct&&!independent)fail('还没轮到你');
     try{act(r.game,i,b.action,b.amount)}catch(e){fail(e.message)}
-    advance(r);
+    advance(r,independent);
   }else if(path!=='state'&&path!=='watch')fail('无效操作');
   send(res,{state:snapshot(r,i)});
  }
@@ -182,7 +211,7 @@ function createServer(){
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
    const path=req.url.split('?')[0];
    if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/healthz')return send(res,{ok:true,version:'river-four-1'});
+    if(path==='/healthz')return send(res,{ok:true,version:'river-four-2'});
     const asset=assets.get(path);
     if(!asset)fail('未找到',404);
     if(!cache.has(path))cache.set(path,readFileSync(__dirname+'/public/'+asset));
@@ -212,7 +241,7 @@ function createServer(){
      r.seats.forEach((p,i)=>{
        if(!human(p))return;
        if(p.online&&now-p.seen>39000){p.online=false;changed=true}
-       if(!live(r)&&now-p.seen>180000){r.seats[i]=null;changed=true}
+       if(!r.hand&&now-p.seen>180000){r.seats[i]=null;changed=true}
      });
      if(changed){if(!eligible(r.seats[r.host]))elect(r);publish(r)}
     }

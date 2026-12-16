@@ -1,0 +1,310 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { start, act, legal, view, fallback, claimAmount, canOffer } = require('./engine');
+
+const names = { lan: '兰宝', tang: '小唐', man: 'MAN', zhang: '张工' };
+function table(roles, stacks = [5000, 5000, 5000, 5000], trustUsed = false, sb = 5) {
+  return start(Array.from({ length: 4 }, (_, i) => stacks[i] ? {
+    name: names[roles[i]] || '玩家' + i, role: roles[i], stack: stacks[i]
+  } : null), -1, sb, trustUsed);
+}
+const play = (g, cmd, amount) => act(g, g.toAct, cmd, amount);
+const stacks = g => g.players.map(p => p?.stack || 0);
+const playFlop = g => {
+  for (const a of ['call', 'call', 'call', 'check']) play(g, a);
+  assert.equal(g.stage, 'flop');
+};
+function conserved(g, total) {
+  assert.ok(g.pot >= 0);
+  assert.ok(g.players.every(p => !p || (p.stack >= 0 && p.bet >= 0 && p.total >= p.bet)));
+  assert.equal(stacks(g).reduce((x, y) => x + y) + (g.result ? 0 : g.pot), total);
+  assert.equal(g.players.reduce((s, p) => s + (p?.total || 0), 0) - g.fee, g.pot);
+  if (g.result) {
+    assert.equal(g.result.winners.reduce((s, w) => s + w.amount, 0), g.pot);
+    assert.equal(g.result.pots.reduce((s, p) => s + p.amount, 0), g.pot);
+    assert.ok(g.result.winners.every(w => !g.players[w.seat].folded));
+  }
+}
+function reject(g, seat, cmd, amount) {
+  const before = structuredClone(g);
+  assert.throws(() => act(g, seat, cmd, amount));
+  assert.deepEqual(g, before);
+}
+function pending(g, seat, kind) {
+  assert.equal(g.toAct, seat);
+  assert.equal(g.pending?.kind, kind);
+  assert.equal(legal(g, seat), null);
+  assert.equal(view(g, seat).pending.kind, kind);
+}
+function texts(value) {
+  if (typeof value === 'string') return [value];
+  return value && typeof value === 'object' ? Object.values(value).flatMap(texts) : [];
+}
+
+test('Lan runs a private one-card sale, then resumes the same betting turn', () => {
+  const g = table(['tang', 'man', 'zhang', 'lan']);
+  assert.equal(view(g, 3).canOffer, true);
+  reject(g, 0, 'offer');
+  play(g, 'offer');
+  pending(g, 0, 'buy');
+  assert.deepEqual(fallback(g), ['pass']);
+  reject(g, 1, 'buy'); reject(g, 0, 'call');
+  play(g, 'buy'); pending(g, 1, 'buy'); play(g, 'pass'); pending(g, 2, 'buy'); play(g, 'buy');
+  pending(g, 3, 'reveal');
+  assert.equal(view(g, 0).peek, null);
+  assert.deepEqual(stacks(g), [4950, 4995, 4940, 5100]);
+  assert.equal(g.pot, 15);
+  for (const a of [-1, 2, '1', 0.5, undefined]) reject(g, 3, 'reveal', a);
+  reject(g, 0, 'reveal', 0);
+  play(g, 'reveal', 1);
+  assert.equal(g.toAct, 3);
+  assert.equal(g.pending, null);
+  assert.equal(legal(g, 3).call, 10);
+  assert.equal(legal(g, 3).max, 5100);
+  for (const i of [0, 1, 2, -1]) {
+    const snap = view(g, i);
+    const paid = i === 0 || i === 2;
+    assert.equal(snap.peek, paid ? g.players[3].cards[1] : null);
+    assert.deepEqual(snap.players[3].cards, []);
+    assert.ok(!('sale' in snap || 'peeks' in snap || 'deck' in snap));
+    for (const card of g.players[3].cards) {
+      if (card !== snap.peek) assert.ok(!texts(snap).some(s => s.includes(card)));
+    }
+  }
+  assert.equal(view(g, 3).canOffer, false);
+  reject(g, 3, 'offer');
+  play(g, 'call'); play(g, 'raise', 25); play(g, 'call'); play(g, 'call');
+  assert.equal(view(g, 3).canOffer, true);
+  play(g, 'offer');
+  for (let n = 0; n < 3; n++) play(g, 'pass');
+  assert.equal(g.pending, null);
+  assert.equal(g.toAct, 3);
+  reject(g, 3, 'reveal', 0);
+  play(g, 'call');
+  assert.equal(g.stage, 'flop');
+  assert.equal(view(g, 0).peek, g.players[3].cards[1]);
+  conserved(g, 20000);
+});
+
+test('Lan can skip the skill, and buyers with less than 50 are skipped', () => {
+  const g = table([null, null, null, 'lan'], [49, 54, 60, 500]);
+  play(g, 'offer');
+  pending(g, 2, 'buy');
+  play(g, 'buy');
+  pending(g, 3, 'reveal');
+  const [cmd, amount] = fallback(g);
+  assert.equal(cmd, 'reveal'); assert.ok([0, 1].includes(amount));
+  play(g, cmd, amount);
+  assert.equal(view(g, 2).peek, g.players[3].cards[amount]);
+  assert.deepEqual(stacks(g), [49, 49, 0, 550]);
+  play(g, 'call'); play(g, 'call'); play(g, 'call');
+  assert.equal(g.stage, 'flop');
+  conserved(g, 663);
+  const h = table([null, null, null, 'lan']);
+  playFlop(h);
+  assert.deepEqual(stacks(h), [4990, 4990, 4990, 4990]);
+  assert.equal(h.pending, null);
+});
+
+test('Tang can withdraw the entire hand including earlier streets, caller gets an action again', () => {
+  const g = table([null, 'tang', null, null], [500, 200, 500, 500]);
+  playFlop(g);
+  play(g, 'allin');
+  assert.equal(g.pending, null);
+  play(g, 'call');
+  pending(g, 1, 'withdraw');
+  assert.equal(g.pending.refund, 200);
+  assert.deepEqual(fallback(g), ['keep']);
+  reject(g, 2, 'withdraw'); reject(g, 1, 'check');
+  play(g, 'withdraw');
+  assert.equal(g.players[1].folded, true);
+  assert.equal(g.players[1].total, 0);
+  assert.equal(g.pot, 30);
+  assert.equal(g.currentBet, 0);
+  assert.equal(g.toAct, 2);
+  assert.equal(legal(g, 2).check, true);
+  assert.deepEqual(stacks(g), [490, 200, 490, 490]);
+  reject(g, 1, 'withdraw');
+  while (!g.result) play(g, 'check');
+  assert.deepEqual(view(g, 2).players[1].cards, []);
+  conserved(g, 1700);
+});
+
+test('Tang can keep a shove once, a raise by itself never counts as a call', () => {
+  const g = table([null, null, null, 'tang'], [500, 500, 500, 100]);
+  play(g, 'raise', 100);
+  play(g, 'call'); pending(g, 3, 'withdraw');
+  play(g, 'keep'); assert.equal(g.toAct, 1);
+  play(g, 'call'); assert.equal(g.pending, null);
+  play(g, 'call'); assert.equal(g.stage, 'flop');
+  assert.equal(g.pot, 400);
+  conserved(g, 1600);
+  const h = table([null, null, null, 'tang'], [500, 500, 500, 100]);
+  play(h, 'allin'); play(h, 'raise', 200);
+  assert.equal(h.pending, null);
+  play(h, 'fold'); play(h, 'fold');
+  assert.equal(h.stage, 'done');
+  assert.equal(h.result.showdown, true);
+  conserved(h, 1600);
+});
+
+test('MAN wins by trust once per match for explicit shove or max raise, not an ordinary raise', () => {
+  for (const cmd of ['allin', 'raise']) {
+    const roles = ['lan', 'tang', 'zhang', 'man'];
+    const g = table(roles);
+    play(g, cmd, 5000);
+    assert.equal(g.stage, 'done');
+    assert.equal(g.result.showdown, false);
+    assert.equal(g.trustUsed, true);
+    assert.deepEqual(g.result.winners.map(w => w.seat), [3]);
+    assert.equal(g.players[3].stack, 5015);
+    for (const p of g.players.slice(0, 3)) {
+      assert.ok(p.folded);
+      assert.ok(g.log.some(s => s.includes(p.name) && s.includes('信任！')));
+      assert.deepEqual(view(g, p.seat).players[3].cards, []);
+    }
+    conserved(g, 20000);
+    const next = table(roles, stacks(g), g.trustUsed);
+    play(next, 'allin');
+    assert.equal(next.stage, 'preflop');
+    assert.equal(next.toAct, 0);
+    assert.ok(!next.players[0].folded);
+    conserved(next, 20000);
+  }
+  const h = table([null, null, null, 'man']);
+  play(h, 'raise', 4999); assert.equal(h.trustUsed, false);
+});
+
+test('MAN chooses between a regular all-in call and explicit all-in trust', () => {
+  for (const cmd of ['call', 'allin']) {
+    const g = table(['man', null, null, null], [100, 500, 500, 100]);
+    play(g, 'allin'); play(g, cmd);
+    assert.equal(g.trustUsed, cmd === 'allin');
+    assert.equal(g.stage, cmd === 'allin' ? 'done' : 'preflop');
+    conserved(g, 1200);
+  }
+});
+
+test('Zhang gets exactly floor(5%) once on the flop, including off-turn, leaving the action in place', () => {
+  const g = table([null, null, null, 'zhang']);
+  reject(g, 3, 'claim');
+  playFlop(g);
+  play(g, 'raise', 27);
+  assert.equal(g.pot, 67);
+  assert.equal(g.toAct, 2);
+  const l = legal(g, 2);
+  assert.equal(view(g, 3).claim, 3);
+  reject(g, 2, 'claim');
+  act(g, 3, 'claim');
+  assert.equal(g.toAct, 2); assert.deepEqual(legal(g, 2), l);
+  assert.equal(g.pot, 64);
+  assert.equal(g.players[3].stack, 4993);
+  reject(g, 3, 'claim');
+  play(g, 'fold'); play(g, 'call'); play(g, 'call');
+  assert.equal(g.stage, 'turn');
+  while (!g.result) play(g, 'check');
+  conserved(g, 20000);
+  const h = table([null, null, null, 'zhang'], stacks(g));
+  playFlop(h); act(h, 3, 'claim'); assert.equal(h.fee, 2);
+});
+
+test('no Zhang claims on small pots, after fold, after the flop or during another skill', () => {
+  const roles = [null, 'lan', null, 'zhang'];
+  const g = table(roles, undefined, false, 1);
+  playFlop(g);
+  assert.equal(g.pot, 8);
+  reject(g, 3, 'claim');
+  play(g, 'raise', 12);
+  assert.equal(view(g, 3).claim, 1);
+  play(g, 'call'); play(g, 'fold'); reject(g, 3, 'claim');
+  const h = table(roles);
+  playFlop(h);
+  play(h, 'offer');
+  assert.equal(view(h, 3).claim, 0);
+  reject(h, 3, 'claim');
+  while (h.pending) play(h, 'pass');
+  for (let n = 0; n < 4; n++) play(h, 'check');
+  assert.equal(h.stage, 'turn');
+  reject(h, 3, 'claim');
+});
+
+test('all-in runout pauses at flop for Zhang exactly once, including side pots and a split', () => {
+  for (const cmd of ['claim', 'pass']) {
+    const g = table(['zhang', null, null, null], [100, 200, 300, 400]);
+    // A royal flush on the board forces split pots. Cards are private until the claim decision.
+    g.players.forEach((p, i) => { p.cards = [(2 + i) + 's', (2 + i) + 'h']; });
+    g.deck = ['2c', 'Ad', 'Kd', 'Qd', '3c', 'Jd', '4c', 'Td'].reverse();
+    play(g, 'allin'); play(g, 'call'); play(g, 'call'); play(g, 'call');
+    pending(g, 0, 'dividend');
+    assert.deepEqual(fallback(g), ['pass']);
+    assert.equal(g.stage, 'flop');
+    assert.equal(g.board.length, 3);
+    assert.equal(g.pot, 900);
+    assert.equal(view(g, 0).claim, 45);
+    assert.deepEqual(view(g, 0).players[1].cards, []);
+    reject(g, 1, 'pass'); reject(g, 0, 'check');
+    play(g, cmd);
+    assert.equal(g.stage, 'done');
+    assert.equal(g.board.length, 5);
+    assert.equal(g.pending, null);
+    assert.equal(g.pot, cmd === 'claim' ? 855 : 900);
+    assert.deepEqual(g.result.pots.map(p => p.amount), cmd === 'claim' ? [380, 285, 190] : [400, 300, 200]);
+    assert.deepEqual(stacks(g), cmd === 'claim' ? [140, 190, 285, 385] : [100, 200, 300, 400]);
+    reject(g, 0, 'claim');
+    conserved(g, 1000);
+  }
+});
+
+test('withdrawal after a large provisional dividend and a sale must never overdraw the pot', () => {
+  const g = table(['man', 'tang', 'lan', 'zhang'], [5000, 5000, 5000, 11]);
+  playFlop(g); play(g, 'allin'); act(g, 3, 'claim'); play(g, 'offer');
+  while (g.pending?.kind === 'buy') play(g, g.toAct === 3 ? 'buy' : 'pass');
+  if (g.pending?.kind === 'reveal') play(g, 'reveal', 0);
+  play(g, 'call'); pending(g, 1, 'withdraw');
+  play(g, 'withdraw');
+  assert.equal(g.players[1].stack, 5000);
+  assert.equal(g.players[1].folded, true);
+  conserved(g, 15011);
+});
+
+test('mixed roles, short stacks and skills conserve chips and reach a settlement', () => {
+  let seed = 6141879;
+  const die = n => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed * n / 4294967296);
+  };
+  const sizes = [1, 3, 5, 9, 10, 11, 15, 20, 40, 45, 49, 50, 51, 54, 55, 60, 61, 100, 250, 500, 1000, 5000];
+  for (let i = 0; i < 2400; i++) {
+    const chips = Array.from({ length: 4 }, () => sizes[die(sizes.length)]);
+    const total = chips.reduce((x, y) => x + y);
+    const roles = ['lan', 'tang', 'man', 'zhang'];
+    for (let j = 3; j > 0; j--) {
+      const k = die(j + 1);
+      [roles[j], roles[k]] = [roles[k], roles[j]];
+    }
+    const g = table(roles, chips, Boolean(die(2)), [1, 5, 10, 25][die(4)]);
+    const z = roles.indexOf('zhang');
+    let turns = 0;
+    while (g.toAct !== -1) {
+      assert.ok(++turns < 160);
+      if (g.pending) {
+        const options = { buy: ['buy', 'pass'], reveal: ['reveal', 'reveal'],
+          withdraw: ['withdraw', 'keep'], dividend: ['claim', 'pass'] }[g.pending.kind];
+        play(g, options[die(2)], die(2));
+      } else if (claimAmount(g, z) && die(2)) {
+        act(g, z, 'claim');
+      } else if (canOffer(g, g.toAct) && die(2)) {
+        play(g, 'offer');
+      } else {
+        const l = legal(g, g.toAct);
+        const actions = [l.check ? 'check' : 'call', l.check ? 'check' : 'call', 'fold'];
+        if (l.allin) actions.push('allin');
+        if (l.raise) actions.push('raise');
+        play(g, actions[die(actions.length)], l.min + die(l.max - l.min + 1));
+      }
+      conserved(g, total);
+    }
+    assert.equal(g.stage, 'done');
+  }
+});

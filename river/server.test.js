@@ -5,6 +5,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { createServer } = require('./server');
+const ROLES = require('./public/roles');
+const IDS = ['lan', 'tang', 'man', 'zhang'];
+const STACK = 5000;
+const TOTAL = 4 * STACK;
 
 async function table(t) {
   const server = createServer();
@@ -36,7 +40,11 @@ async function table(t) {
     }
     return data;
   }
-  const creator = await post('create', { name: '青松', stack: 1000, blind: 5 });
+  // The client cannot set a custom nickname or override its stake.
+  const creator = await post('create', { role: 'lan', name: '伪造昵称', stack: 9999999, blind: 5 });
+  assert.equal(creator.state.stack, STACK);
+  assert.equal(creator.state.seats[creator.state.you].name, ROLES.lan.name);
+  assert.equal(creator.state.seats[creator.state.you].stack, STACK);
   const { code } = creator;
   const players = [];
   function register(joined) {
@@ -56,9 +64,9 @@ async function table(t) {
   const state = async seat => (await call(seat, 'state')).state;
   const act = async (s, action, amount) =>
     (await call(s.game.toAct, 'action', { rev: s.rev, action, amount })).state;
-  const join = async name => register(await post('join', { code, name }));
+  const join = async role => register(await post('join', { code, role, stack: 1, name: '伪造昵称' }));
   const fill = async () => {
-    for (const name of ['云杉', '春山', '清风']) await join(name);
+    for (const role of IDS.slice(1)) await join(role);
   };
   return { post, code, players, host, state, call, act, join, fill };
 }
@@ -66,20 +74,22 @@ async function table(t) {
 test('Private table holds four seats and transfers host duties on exit', async t => {
   const { post, code, players, host, state, call, join } = await table(t);
   await call(host, 'start', {}, true);
-  const guest = await join('云杉');
+  const guest = await join('tang');
   await call(guest, 'start', {}, true);
-  await join('春山');
-  await join('清风');
-  await post('join', { code, name: '迟到者' }, true);
+  await join('man');
+  await join('zhang');
+  await post('join', { code }, true);
   const full = await state(guest);
   assert.equal(full.seats.filter(Boolean).length, 4);
   assert.equal(full.host, host);
   assert.equal(full.you, guest);
   assert.equal(full.game, null);
-  assert.ok(full.seats.every(p => p.online && p.stack === 1000));
+  assert.ok(full.seats.every(p => p.online && p.stack === STACK));
+  assert.deepEqual(full.seats.map(p => p.role), IDS);
+  assert.deepEqual(full.seats.map(p => p.name), IDS.map(id => ROLES[id].name));
   for (const p of players) assert.ok(!JSON.stringify(full).includes(p.token));
   const fake = { code, token: 'invalid-session' };
-  for (const path of ['state', 'watch', 'start', 'action', 'leave']) {
+  for (const path of ['state', 'watch', 'role', 'start', 'action', 'leave']) {
     await post(path, { ...fake, rev: full.rev, action: 'fold' }, true);
   }
   await call(host, 'leave');
@@ -149,7 +159,7 @@ test('Complete hand conserves chips, protects mucked cards, and allows another d
     const next = await state(s.game.toAct);
     stages.add(next.game.stage);
     assert.deepEqual(next.game.players[folded].cards, []);
-    assert.equal(next.game.players.reduce((n,p) => n + p.stack, 0) + next.game.pot, 4000);
+    assert.equal(next.game.players.reduce((n,p) => n + p.stack, 0) + next.game.pot, TOTAL);
     s = await act(next, next.game.legal.check ? 'check' : 'call');
   }
   assert.deepEqual([...stages], ['preflop', 'flop', 'turn', 'river']);
@@ -160,8 +170,8 @@ test('Complete hand conserves chips, protects mucked cards, and allows another d
   for (const c of hidden) assert.ok(!JSON.stringify(observed).includes(JSON.stringify(c)));
   const shown = observed.game.players.flatMap(p => p.cards);
   assert.equal(new Set([...hidden, ...shown, ...observed.game.board]).size, 13);
-  assert.equal(observed.game.players.reduce((n,p) => n + p.stack, 0), 4000);
-  assert.equal(observed.seats.reduce((n,p) => n + p.stack, 0), 4000);
+  assert.equal(observed.game.players.reduce((n,p) => n + p.stack, 0), TOTAL);
+  assert.equal(observed.seats.reduce((n,p) => n + p.stack, 0), TOTAL);
 
   const priorHand = s.hand;
   s = (await call(host, 'start')).state;
@@ -175,7 +185,7 @@ test('Complete hand conserves chips, protects mucked cards, and allows another d
   const winner = s.game.result.winners[0].seat;
   const other = await state((winner + 1) % 4);
   assert.deepEqual(other.game.players[winner].cards, []);
-  assert.equal(other.seats.reduce((n,p) => n + p.stack, 0), 4000);
+  assert.equal(other.seats.reduce((n,p) => n + p.stack, 0), TOTAL);
 });
 
 test('Invalid raises do not advance the turn; simultaneous actions apply only once', async t => {
@@ -198,25 +208,27 @@ test('Invalid raises do not advance the turn; simultaneous actions apply only on
   assert.equal(s.game.currentBet, raise.amount);
   assert.equal(s.game.players[actor].bet, raise.amount);
   assert.notEqual(s.game.toAct, actor);
-  for (let step = 0; step < 4; step++) {
-    s = await act(s, 'allin');
-  }
+  for (let step = 0; step < 3; step++) s = await act(s, 'fold');
   assert.equal(s.game.stage, 'done');
-  assert.equal(s.game.board.length, 5);
-  assert.equal(s.game.result.winners.reduce((n,w) => n + w.amount, 0), 4000);
-  assert.equal(s.seats.reduce((n,p) => n + p.stack, 0), 4000);
+  assert.equal(s.game.board.length, 0);
+  assert.equal(s.game.result.showdown, false);
+  assert.equal(s.game.result.winners.length, 1);
+  assert.equal(s.game.result.winners[0].seat, actor);
+  assert.equal(s.game.result.winners[0].amount, s.game.pot);
+  assert.equal(s.seats.reduce((n,p) => n + p.stack, 0), TOTAL);
 });
 
-test('Replacement occupant cannot inherit cards, private hand rank, or an old session', async t => {
+test('Leaving during a hand revokes the session and closes the seat for the match', async t => {
   const { code, post, host, state, call, act, fill } = await table(t);
   await fill();
   let s = (await call(host, 'start')).state;
   const departing = s.game.toAct;
   const hidden = (await state(departing)).game.players[departing].cards;
+  const role = s.seats[departing].role;
   const waiting = call(departing, 'watch', { rev: s.rev }, true);
   await call(departing, 'leave');
   await waiting;
-  await post('join', { code, name: '候补' }, true);
+  await post('join', { code, role }, true);
   await call(departing, 'state', {}, true);
   const observer = (departing + 1) % 4;
   s = await state(observer);
@@ -227,29 +239,92 @@ test('Replacement occupant cannot inherit cards, private hand rank, or an old se
     s = await act(next, next.game.legal.check ? 'check' : 'call');
   }
   assert.equal(s.game.stage, 'done');
-  const fresh = await post('join', { code, name: '候补' });
-  assert.equal(fresh.state.you, departing);
-  assert.equal(fresh.state.seats[departing].stack, 1000);
-  assert.equal(fresh.state.seats.reduce((n,p) => n + p.stack, 0), 4000);
-  for (const snapshot of [fresh.state, (await post('state', { code, token: fresh.token })).state]) {
-    assert.equal(snapshot.game.handName, '');
-    assert.deepEqual(snapshot.game.players[departing].cards, []);
-    for (const c of hidden) assert.ok(!JSON.stringify(snapshot).includes(JSON.stringify(c)));
-  }
+  await post('join', { code, role }, true);
+  await post('join', { code }, true);
+  await post('roles', { code }, true);
+  await call(observer, 'role', { role }, true);
   await call(departing, 'state', {}, true);
+  const snapshot = await state(observer);
+  assert.deepEqual(snapshot.game.players[departing].cards, []);
+  for (const c of hidden) assert.ok(!JSON.stringify(snapshot).includes(JSON.stringify(c)));
+  assert.equal(snapshot.seats.filter(Boolean).length, 3);
+  const inPlay = (await call(snapshot.host, 'start')).state;
+  assert.equal(inPlay.hand, 2);
+  assert.equal(inPlay.game.players[departing], null);
+  assert.equal(inPlay.game.players.filter(Boolean).length, 3);
 });
 
-test('Leaving after an uncontested win does not reveal unshown cards to the new seat', async t => {
+test('No refill after a win and no takeover of the departing winner’s session', async t => {
   const { code, post, host, call, act, fill, state } = await table(t);
   await fill();
   let s = (await call(host, 'start')).state;
   for (let i = 0; i < 3; i++) s = await act(s, 'fold');
   const winner = s.game.result.winners[0].seat;
   const hidden = (await state(winner)).game.players[winner].cards;
+  const observer = (winner + 1) % 4;
+  const role = s.seats[winner].role;
   await call(winner, 'leave');
-  const fresh = await post('join', { code, name: '候补' });
-  assert.equal(fresh.state.you, winner);
-  for (const p of fresh.state.game.players) assert.deepEqual(p.cards, []);
-  for (const c of hidden) assert.ok(!JSON.stringify(fresh.state).includes(JSON.stringify(c)));
+  await post('join', { code, role }, true);
   await call(winner, 'state', {}, true);
+  const fresh = await state(observer);
+  assert.equal(fresh.seats[winner], null);
+  assert.deepEqual(fresh.game.players[winner].cards, []);
+  for (const c of hidden) assert.ok(!JSON.stringify(fresh).includes(JSON.stringify(c)));
+  const next = (await call(fresh.host, 'start')).state;
+  for (const [i,p] of next.game.players.entries()) {
+    if (i !== winner) assert.equal(p.stack + p.total, s.seats[i].stack);
+  }
+});
+
+test('Lobby exposes taken roles only, serializes conflicting picks and locks roles at deal', async t => {
+  const { code, post, host, call, join, state } = await table(t);
+  assert.deepEqual(await post('roles', { code }), { taken: ['lan'] });
+  await post('join', { code, role: 'lan' }, true);
+  await post('join', { code, role: 'unknown' }, true);
+  await call(host, 'role', { role: 'unknown' }, true);
+  const guest = await join();
+  assert.deepEqual(await post('roles', { code }), { taken: ['lan', 'tang'] });
+  await call(host, 'role', { role: 'tang' }, true);
+  const changed = (await call(guest, 'role', { role: 'zhang' })).state;
+  assert.equal(changed.seats[guest].role, 'zhang');
+  assert.equal(changed.seats[guest].name, ROLES.zhang.name);
+  assert.equal(changed.seats[guest].stack, STACK);
+  assert.deepEqual(await post('roles', { code }), { taken: ['lan', 'zhang'] });
+  const choices = await Promise.all([host, guest].map(i => call(i, 'role', { role:'man' }, 'race')));
+  assert.equal(choices.filter(x => x.error).length, 1);
+  const updated = await state(host);
+  const picked = updated.seats.filter(Boolean).map(p => p.role);
+  assert.equal(new Set(picked).size, 2);
+  assert.ok(picked.includes('man'));
+  const free = IDS.find(id => !picked.includes(id));
+  const started = (await call(host, 'start')).state;
+  await post('roles', { code }, true);
+  await post('join', { code, role: free }, true);
+  await call(guest, 'role', { role: free }, true);
+  const reconnect = await state(guest);
+  assert.equal(reconnect.rev, started.rev);
+  assert.equal(reconnect.you, guest);
+  assert.equal(reconnect.seats[guest].role, updated.seats[guest].role);
+  assert.equal(reconnect.game.players[guest].cards.length, 2);
+  assert.deepEqual(reconnect.game.players[host].cards, []);
+});
+
+test('Before the deal a released role gets a new session; last player wins after others leave', async t => {
+  const { code, post, host, call, join, state } = await table(t);
+  const guest = await join('zhang');
+  await call(guest, 'leave');
+  assert.deepEqual(await post('roles', { code }), { taken: ['lan'] });
+  const fresh = await post('join', { code, role: 'zhang' });
+  assert.equal(fresh.state.you, guest);
+  await call(guest, 'state', {}, true);
+  const headsUp = (await call(host, 'start')).state;
+  if (headsUp.game.toAct === host) {
+    await call(host, 'action', { rev: headsUp.rev, action: 'call' });
+  }
+  await post('leave', { code, token: fresh.token });
+  const settled = await state(host);
+  assert.equal(settled.game.stage, 'done');
+  assert.equal(settled.ended.winner, ROLES.lan.name);
+  await call(host, 'start', {}, true);
+  await post('join', { code }, true);
 });

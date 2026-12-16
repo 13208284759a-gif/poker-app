@@ -67,7 +67,7 @@ function evaluate(cards) {
 
 const clockwise = from => [1, 2, 3, 4].map(d => (from + d) % 4);
 const active = p => p && !p.folded;
-const able = p => active(p) && p.stack > 0;
+const able = p => active(p) && !p.allIn && p.stack > 0;
 
 function log(g, message) {
   g.log.push(message);
@@ -82,7 +82,7 @@ function commit(g, p, chips) {
   g.pot += chips;
 }
 
-function start(seats, previousDealer = -1, smallBlind = 5) {
+function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false) {
   if (!Array.isArray(seats) || seats.length !== 4 ||
       !Number.isInteger(previousDealer) || previousDealer < -1 || previousDealer > 3 ||
       !Number.isSafeInteger(smallBlind) || smallBlind <= 0 || smallBlind > Number.MAX_SAFE_INTEGER / 8) {
@@ -92,7 +92,7 @@ function start(seats, previousDealer = -1, smallBlind = 5) {
     if (!p || p.stack === 0) return null;
     if (typeof p.name !== 'string' || !Number.isSafeInteger(p.stack) ||
         p.stack <= 0 || p.stack > Number.MAX_SAFE_INTEGER / 8) throw new Error('玩家或筹码有误');
-    return { seat, name: p.name, stack: p.stack, cards: [], bet: 0, total: 0,
+    return { seat, role:p.role, name: p.name, stack: p.stack, cards: [], bet: 0, total: 0,
       folded: false, allIn: false, last: '' };
   });
   const count = players.filter(Boolean).length;
@@ -105,7 +105,9 @@ function start(seats, previousDealer = -1, smallBlind = 5) {
     players, dealer, sb, bb, stage: 'preflop', board: [], toAct: -1,
     smallBlind, bigBlind: smallBlind * 2, pot: 0, currentBet: smallBlind * 2,
     lastRaise: smallBlind * 2, acted: Array(4).fill(null),
-    log: [], result: null, deck: shuffle()
+    log: [], result: null, deck: shuffle(),
+    trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
+    pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
   for (let n = 0; n < 2; n++) {
     for (const seat of clockwise(dealer)) {
@@ -123,7 +125,7 @@ function start(seats, previousDealer = -1, smallBlind = 5) {
 }
 
 function legal(g, seat) {
-  if (!Number.isInteger(seat) || seat < 0 || seat !== g.toAct || g.stage === 'done') return null;
+  if (g.pending || !Number.isInteger(seat) || seat < 0 || seat !== g.toAct || g.stage === 'done') return null;
   const p = g.players[seat];
   const call = Math.min(p.stack, Math.max(0, g.currentBet - p.bet));
   const max = p.stack + p.bet;
@@ -134,10 +136,154 @@ function legal(g, seat) {
   return { check: call === 0, call, min, max, raise, allin: raise || call === p.stack };
 }
 
+// Skill decisions suspend the betting turn. Expose only the immediate choice, never
+// the server's private queues, rollback state, or the recipient list of a card.
+function wait(g,kind,seat,extra={}){
+ g.pending={kind,...extra};
+ g.toAct=seat;
+}
+// A paid peek cannot be undone. Reserve only the part of Zhang's fee that
+// would be unfunded if Tang and the responses to his shove were refunded.
+function saleBalance(g,p){
+ if(p.role!=='zhang'||!g.threat||!g.fee)return p.stack;
+ const t=g.threat;
+ const backing=g.players.reduce((sum,q)=>{
+   if(!q||q.seat===t.seat)return sum;
+   return sum+q.total-Math.max(0,q.bet-t.bets[q.seat]);
+ },0);
+ return p.stack-Math.max(0,g.fee-backing);
+}
+function offerSeats(g,owner){
+ return clockwise(owner).filter(i=>i!==owner&&able(g.players[i])&&saleBalance(g,g.players[i])>=50);
+}
+function canOffer(g,i){
+ return g.stage!=='done'&&!g.pending&&g.toAct===i&&g.players[i]?.role==='lan'&&!g.offered&&offerSeats(g,i).length>0;
+}
+function nextBuyer(g){
+ const a=g.sale;
+ if(a.queue.length)return wait(g,'buy',a.queue.shift(),{owner:a.owner});
+ if(a.paid.length)return wait(g,'reveal',a.owner,{count:a.paid.length});
+ log(g,'无人买牌，兰宝无需亮牌');
+ g.pending=null;g.toAct=a.owner;g.sale=null;
+}
+function claimAmount(g,i){
+ const p=g.players[i];
+ if(g.stage!=='flop'||!active(p)||p.role!=='zhang'||g.claimed||g.pending&&g.pending.kind!=='dividend')return 0;
+ return Math.floor(g.pot/20);
+}
+function claim(g,i){
+ const n=claimAmount(g,i);
+ if(n<=0)throw Error('仅限翻牌圈领取一次，底池至少需要 20');
+ const p=g.players[i];
+ g.claimed=true;g.fee=n;g.pot-=n;p.stack+=n;
+ log(g,'张工领取工程款 '+n+' · 底池剩余 '+g.pot);
+ g.notice='张工领取工程款 +'+n;
+}
+function trust(g,i){
+ g.trustUsed=true;g.trustSeat=i;g.threat=null;
+ log(g,'MAN 发动「信任！」');
+ for(const j of clockwise(i)){
+   const q=g.players[j];
+   if(!q||i===j)continue;
+   q.folded=true;q.last='信任！';
+   log(g,q.name+'：信任！');
+ }
+ g.notice='MAN 发动「信任！」 · 全桌弃牌';
+ advance(g,i);
+}
+function giveBack(g,p,n){
+ if(n<=0)return;
+ p.total-=n;p.bet=Math.max(0,p.bet-n);p.stack+=n;
+ p.allIn=false;g.pot-=n;
+}
+// If the entire bet funding a fee was withdrawn, only the uncovered portion of
+// the fee is unwound; matched chips are always used before reversing earnings.
+function coverFee(g){
+ if(g.pot>=0)return;
+ const z=g.players.find(p=>p?.role==='zhang');
+ const n=-g.pot;
+ if(!z||z.stack<n||g.fee<n)throw Error('无法退回超出底池的金额');
+ g.fee-=n;z.stack-=n;g.pot+=n;
+ if(!z.stack)z.allIn=true;
+ log(g,'因全下撤回，张工退回未覆盖的工程款 '+n);
+}
+function choice(g,seat,action,amount){
+ if(seat!==g.toAct)throw Error('请等待其他玩家决定');
+ const p=g.players[seat],kind=g.pending.kind;
+ if(kind==='buy'){
+  if(!['buy','pass'].includes(action))throw Error('请选择买牌或跳过');
+  if(action==='buy'){
+    if(saleBalance(g,p)<50)throw Error('可用筹码不足');
+    p.stack-=50;if(p.stack===0)p.allIn=true;
+    g.players[g.sale.owner].stack+=50;g.sale.paid.push(seat);
+    log(g,p.name+' 支付 50 给兰宝');
+  }else log(g,p.name+' 放弃买牌');
+  nextBuyer(g);
+ }else if(kind==='reveal'){
+  if(action!=='reveal'||![0,1].includes(amount))throw Error('请选择一张手牌');
+  for(const j of g.sale.paid)g.peeks[j]=p.cards[amount];
+  g.sale=null;g.pending=null;
+  log(g,'兰宝已向付费玩家展示一张牌');
+  g.notice='兰宝已向买家亮牌';
+ }else if(kind==='withdraw'){
+  if(action!=='withdraw'&&action!=='keep')throw Error('请确认是否撤回全下');
+  const t=g.threat;g.pending=null;g.threat=null;
+  if(action==='keep'){
+   log(g,'小唐保留全下');advance(g,t.caller);
+  }else{
+   const n=p.total;
+   giveBack(g,p,n);
+   p.folded=true;p.last='撤回并弃牌';
+   log(g,'小唐撤回本手全部下注 '+n+' 并弃牌');
+   // Restore the street before the shove. A player who just called the
+   // cancelled bet has a fresh choice against the original bet.
+   for(const q of g.players){
+    if(!q||q===p||q.folded)continue;
+    const extra=q.bet-t.bets[q.seat];
+    if(extra>0){
+      giveBack(g,q,extra);q.last='已退回 '+extra;
+      log(g,q.name+' 收回失效的跟注或加注 '+extra);
+    }
+   }
+   coverFee(g);
+   g.currentBet=t.currentBet;g.lastRaise=t.lastRaise;g.acted=t.acted;
+   g.notice='小唐退回 '+n+' · 本手弃牌';
+   advance(g,seat);
+  }
+ }else if(kind==='dividend'){
+   if(action==='claim')claim(g,seat);
+   else if(action!=='pass')throw Error('请选择是否领取');
+   g.pending=null;g.passed=true;advance(g,g.dealer);
+ }else throw Error('未知技能');
+ return g;
+}
+function fallback(g){
+ const kind=g.pending?.kind;
+ if(kind==='reveal')return ['reveal',randomInt(2)];
+ if(kind==='withdraw')return ['keep'];
+ if(kind)return ['pass'];
+ return [legal(g,g.toAct).check?'check':'fold'];
+}
+
 function act(g, seat, action, amount) {
+  if (g.pending) return choice(g,seat,action,amount);
+  if (action==='claim'){
+    claim(g,seat);
+    return g;
+  }
+  if (action==='offer'){
+    if(!canOffer(g,seat))throw Error('这一回合暂时不能卖牌');
+    g.offered=true;
+    g.sale={owner:seat,queue:offerSeats(g,seat),paid:[]};
+    log(g,'兰宝发动「50买牌」');nextBuyer(g);return g;
+  }
   const l = legal(g, seat);
   if (!l) throw new Error('现在不轮到你行动');
   const p = g.players[seat];
+  const shove=action==='allin'||(action==='raise'&&amount===l.max);
+  const threat=shove&&p.role==='tang'&&l.raise ? {
+    seat,bets:g.players.map(q=>q?.bet||0),currentBet:g.currentBet,lastRaise:g.lastRaise,acted:g.acted.slice()
+  }:null;
   if (action === 'allin') {
     if (!l.allin) throw new Error('本轮不能全下');
     action = l.max <= g.currentBet ? 'call' : 'raise';
@@ -173,6 +319,17 @@ function act(g, seat, action, amount) {
   }
   log(g, p.name + ' ' + p.last);
   g.acted[seat] = g.currentBet;
+  g.offered=false;
+  if(shove && p.role==='man' && !g.trustUsed){
+    trust(g,seat);return g;
+  }
+  if(threat)g.threat=threat;
+  else if(g.threat && action==='call' && seat!==g.threat.seat){
+    g.threat.caller=seat;
+    wait(g,'withdraw',g.threat.seat,{caller:seat,refund:g.players[g.threat.seat].total});
+    log(g,p.name+' 跟注，等待小唐决定');
+    return g;
+  }
   advance(g, seat);
   return g;
 }
@@ -181,12 +338,15 @@ function returnExcess(g) {
   const [high, second] = g.players.filter(Boolean).sort((a, b) => b.bet - a.bet);
   const excess = high.bet - second.bet;
   if (excess <= 0) return;
-  high.bet -= excess;
-  high.total -= excess;
-  high.stack += excess;
+  // The part of an uncalled bet already paid to the engineer stays paid.
+  const refund=Math.min(excess,g.pot);
+  if(!refund)return;
+  high.bet -= refund;
+  high.total -= refund;
+  high.stack += refund;
   high.allIn = false;
-  g.pot -= excess;
-  log(g, '退还 ' + high.name + ' 未被跟注的 ' + excess);
+  g.pot -= refund;
+  log(g, '退还 ' + high.name + ' 未被跟注的 ' + refund);
 }
 
 // Keep dealing if everyone is all-in. A lone stack can call or fold, never bet into an empty side pot.
@@ -205,6 +365,11 @@ function advance(g, from) {
         return;
       }
     }
+    if(g.stage==='flop'&&live.length>1&&!g.passed&&ableCount<=1){
+      const engineer=live.find(p=>claimAmount(g,p.seat)>0);
+      if(engineer){wait(g,'dividend',engineer.seat);return}
+    }
+    g.threat=null;
     returnExcess(g);
     g.currentBet = 0;
     g.acted.fill(null);
@@ -232,12 +397,20 @@ function settle(g, live) {
   const pots = [];
   const paid = new Map();
   // Only live stack caps create side pots. Dead chips still count in every layer they reached.
+  // The net pot excludes the flop fee. Apportion it across gross layers
+  // by cumulative integer ratios to prevent rounding losses in split pots.
+  const gross=g.players.reduce((v,p)=>v+(p?.total||0),0);
+  let covered=0,distributed=0;
   const caps = [...new Set(live.map(p => p.total))].sort((a, b) => a - b);
   let prev = 0;
   for (const cap of caps) {
-    const amount = g.players.reduce((t, p) => t + (p ? Math.max(0, Math.min(cap, p.total) - prev) : 0), 0);
-    prev = cap;
-    if (!amount) continue;
+    const layer = g.players.reduce((t, p) => t + (p ? Math.max(0, Math.min(cap, p.total) - prev) : 0), 0);
+    prev=cap;
+    covered+=layer;
+    const target=cap===caps.at(-1)?g.pot:Math.floor(covered*g.pot/gross);
+    const amount=target-distributed;
+    distributed=target;
+    if (!amount && g.pot>0)continue;
     const eligible = live.filter(p => p.total >= cap);
     const best = Math.max(...eligible.map(p => ranks.get(p).score));
     const winners = clockwise(g.dealer).filter(i => {
@@ -252,6 +425,7 @@ function settle(g, live) {
     });
     pots.push({ amount, winners });
   }
+  if(!paid.size&&live.length===1)paid.set(live[0].seat,0);
   const winners = Array.from(paid, ([seat, amount]) => ({
     seat, amount, hand: ranks.get(g.players[seat]).name
   }));
@@ -272,9 +446,12 @@ function view(g, seat) {
   const { dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise } = g;
   return {
     players, dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise,
+    pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
+    claim:claimAmount(g,seat),claimed:g.claimed,fee:g.fee,trustUsed:g.trustUsed,trustSeat:g.trustSeat,
+    peek:g.peeks[seat]||null,notice:g.notice,
     board: g.board.slice(), log: g.log.slice(), result: g.result ? structuredClone(g.result) : null,
     legal: legal(g, seat), handName: me && g.board.length >= 3 ? evaluate([...me.cards, ...g.board]).name : ''
   };
 }
 
-module.exports = { start, act, legal, view, evaluate };
+module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount };
