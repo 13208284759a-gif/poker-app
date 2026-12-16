@@ -1,0 +1,8 @@
+{
+  "name": "river-four",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Four-seat play-chip Texas Hold’em",
+  "engines": {"node": ">=22 <25"},
+  "scripts": {"start": "node server.js", "test": "node --test *.test.js"}
+}
