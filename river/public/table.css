@@ -204,3 +204,5 @@ body:has(.skillBurst) #playByPlay{opacity:0}
  .wideMove[data-kind=allin]{font-size:10px;padding-inline:3px;letter-spacing:-.04em}
  .wideMove[data-kind=allin] b{font-size:11px}
 }
+.skillBurst[data-role="daye"]{--base:#0a6455}
+.tone-sight{--light:#c9ffed;--shade:#6ce4be;--ink:#0b4838}

@@ -2,7 +2,7 @@
 const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const { randomBytes, randomInt } = require('node:crypto');
-const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount, quizTargets } = require('./engine');
+const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets } = require('./engine');
 const ROLES = require('./public/roles');
 const STACK = 5000, roles=Object.keys(ROLES);
 const assets = new Map(Object.entries({
@@ -35,9 +35,11 @@ const human=p=>p && !p.left && !p.bot;
 function snapshot(r,you){
  const game=r.game?view(r.game,you):null;
  if(game)game.quizTargets=game.quizTargets.filter(i=>!r.seats[i]?.left);
+ if(game)game.seeTargets=game.seeTargets.filter(i=>!r.seats[i]?.left);
  // A new occupant must never inherit a previous seat's cards.
  if(game && r.dealt[you]!==r.seats[you].key){
-   game.handName=''; if(game.players[you] && (!game.result?.showdown||game.players[you].folded))game.players[you].cards=[];
+   game.handName='';game.insight=game.peek=null;game.seeTargets=[];
+   if(game.players[you] && (!game.result?.showdown||game.players[you].folded))game.players[you].cards=[];
  }
  return {code:r.code,you,host:r.host,hand:r.hand,rev:r.rev,practice:r.practice,blind:r.blind,stack:r.stack,
   ended:endState(r),seats:r.seats.map((p,i)=>p&&!p.left?{name:p.name,role:p.role,stack:live(r)&&game.players[i]?game.players[i].stack:p.stack,online:p.online,bot:p.bot}:null),
@@ -109,6 +111,10 @@ function botTurn(g,i,seats){
   }
  }
  if(claimAmount(g,i))return act(g,i,'claim');
+ if(p.role==='daye'&&!g.insight&&r<(g.stage==='preflop'?24:65)){
+   const targets=seeTargets(g,i).filter(j=>!seats[j].left);
+   if(targets.length)return act(g,i,'see',targets[randomInt(targets.length)]);
+ }
  if(p.role==='zhang'&&!g.quizUsed&&r<31){
    const targets=quizTargets(g,i).filter(j=>!seats[j].left);
    if(targets.length)return act(g,i,'quiz',targets[randomInt(targets.length)]);
@@ -157,7 +163,8 @@ function createServer(){
    const r={code,practice,hand:0,host:0,rev:1,game:null,dealer:-1,deadline:0,seen:now,seconds,stack,blind,
     seats:[p,null,null,null],waiting:new Set()};
    if(practice){
-    roles.filter(k=>k!==p.role).forEach((k,i)=>{r.seats[i+1]=player(k,true)});
+    const pool=roles.filter(k=>k!==p.role);
+    for(let i=1;i<r.seats.length;i++)r.seats[i]=player(pool.splice(randomInt(pool.length),1)[0],true);
     next(r,0);
    }
    rooms.set(code,r);
@@ -216,12 +223,13 @@ function createServer(){
     next(r,i);
   }else if(path==='action'){
     if(!live(r)||b.rev!==r.rev)fail('牌局已更新，请重新确认',409);
-    const independent=b.action==='claim'&&!r.game.pending;
-    if(b.action==='quiz'){
+    const {toAct,pending,stage}=r.game;
+    const independent=b.action==='claim'&&!pending||b.action==='see';
+    if(b.action==='quiz'||b.action==='see'){
       if(!Number.isInteger(b.amount)||!r.seats[b.amount]||r.seats[b.amount].left)fail('请选择仍在牌桌的玩家');
     }else if(i!==r.game.toAct&&!independent)fail('还没轮到你');
     try{act(r.game,i,b.action,b.amount)}catch(e){fail(e.message)}
-    advance(r,independent);
+    advance(r,independent&&r.game.toAct===toAct&&r.game.pending===pending&&r.game.stage===stage);
   }else if(path!=='state'&&path!=='watch')fail('无效操作');
   send(res,{state:snapshot(r,i)});
  }
@@ -232,7 +240,7 @@ function createServer(){
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
    const path=req.url.split('?')[0];
    if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/healthz')return send(res,{ok:true,version:'river-four-4'});
+    if(path==='/healthz')return send(res,{ok:true,version:'river-four-5'});
     const asset=assets.get(path);
     if(!asset)fail('未找到',404);
     if(!cache.has(path))cache.set(path,readFileSync(__dirname+'/public/'+asset));

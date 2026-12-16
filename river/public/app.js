@@ -63,13 +63,14 @@ function mode(isJoin){
 
 function options(current,blocked,inRoom=false){
  return roleList.map(key=>{
-  const r=ROLES[key],occupied=blocked.includes(key);
-  return '<button type="button" data-'+(inRoom?'switch':'role')+'="'+key+'" aria-pressed="'+(key===current)+'" '+(occupied?'disabled':'')+' style="--accent:'+r.color+'">'+portrait(key)+'<strong>'+r.name+'</strong><small>'+(occupied?'已选':r.skill)+'</small></button>'
+  const r=ROLES[key],occupied=blocked.includes(key),full=!inRoom&&blocked.length===4;
+  return '<button type="button" data-'+(inRoom?'switch':'role')+'="'+key+'" aria-pressed="'+(!full&&key===current)+'" '+(occupied||full?'disabled':'')+' style="--accent:'+r.color+'">'+portrait(key)+'<strong>'+r.name+'</strong><small>'+(occupied?'已选':full?'已满':r.skill)+'</small></button>'
  }).join('');
 }
 function renderPicker(){
  if(taken.includes(role))role=roleList.find(k=>!taken.includes(k))||role;
  $('rolePicker').innerHTML=options(role,taken);
+ $('enter').disabled=submitting||taken.length===4;
  $('roleHint').innerHTML=taken.length===4?'本桌已满，请换一个房间。':skillText(role);
 }
 async function loadAvailability(){
@@ -146,7 +147,7 @@ async function enter(practice=false,previous=null){
  }catch(e){
   if(previous&&[401,404].includes(e.status)){save(SAVE,null,true);if(safeGet(SAVE)===JSON.stringify(previous))save(SAVE,null);resume()}
   if(join&&e.status===409)loadAvailability();notify(e.message);
- }finally{submitting=false;$('enter').disabled=$('practice').disabled=false}
+ }finally{submitting=false;$('enter').disabled=taken.length===4;$('practice').disabled=false}
 }
 $('entry').onsubmit=e=>{e.preventDefault();enter()};
 $('practice').onclick=()=>enter(true);
@@ -177,6 +178,10 @@ function update(s){
  const streetChanged=s.hand!==state?.hand||g?.stage!==prev?.stage;
  const old=state;
  if($('modal').dataset.type==='targets'&&(!g?.quizTargets?.length||s.hand!==old?.hand))$('modal').close();
+ if($('modal').open&&$('modal').dataset.type==='seeTargets'){
+  if(streetChanged||!g?.seeTargets?.length)$('modal').close();
+  else{state=s;targets(true)}
+ }
  state=s;draw(streetChanged);
  tableFX.sync(s,old);
 }
@@ -214,7 +219,8 @@ function chair(i,pos){
  let badges='';
  if(gp){if(i===g.dealer)badges+='<b class="dealer">D</b>';if(i===g.sb||i===g.bb)badges+='<b class="blind">'+(i===g.sb?'SB':'BB')+'</b>'}
  const last=p.stack===0&&(!gp||g?.result)?'已淘汰':!p.online?'已离线':!g?(s.host===i?'房主':'已入座'):!gp?'等待下一手':'';
- const cards=gp?'<div class="hole">'+(gp.cards.length?gp.cards.map(c=>card(c)).join(''):p.role==='lan'&&g.peek?card(g.peek)+card():card()+card())+'</div>':'';
+ const visibleRead=g?.insight?.target===i&&!g.insight.stale&&!gp?.cards.length;
+ const cards=gp?'<div class="hole'+(visibleRead?' privateHole':'')+'">'+(gp.cards.length?gp.cards.map(c=>card(c)).join(''):visibleRead?g.insight.cards.map(c=>card(c)).join(''):p.role==='lan'&&g.peek?card(g.peek)+card():card()+card())+'</div>':'';
  return '<div data-seat="'+i+'" class="chair pos'+pos+(acting?' acting':'')+(gp?.folded?' folded':'')+(won?' winner':'')+'">'+
  cards+'<div class="seatInfo" data-do="guide'+p.role+'" title="查看'+p.name+'的技能"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div><div class="tagSlot"></div></div>'+
  (gp&&g.trustSeat!=null&&i!==g.trustSeat?'<div class="bubble">信任！</div>':'')+'<div class="last">'+(last?esc(last):'<span class="seatLegend">'+tagline[p.role]+'</span>')+'</div></div>';
@@ -255,7 +261,7 @@ function draw(animate){
     if(l.raise){
      html+='<div id="raiseBox" hidden><div class="row shortcuts">'+['最小','½ 底池','底池','全下'].map((t,i)=>btn('set'+i,t,'size')).join('')+'</div><div class="row amount"><input id="range" type="range" aria-label="选择下注额" min="'+l.min+'" max="'+l.max+'" value="'+l.min+'"><input aria-label="本轮下注总额" id="amount" type="number" min="'+l.min+'" max="'+l.max+'" value="'+l.min+'"></div><div class="row">'+btn('cancelBet','返回','soft')+btn('raise','加注至 '+fmt(l.min))+'</div></div>';
     }
-   }else html+='<div class="watchText">'+(!me?'本手旁观':me.folded?'等待下一手':me.allIn?'已全下，等待结算':'本轮已投入 '+fmt(me.bet))+'</div>';
+   }else html+='<div class="watchText">'+(!me?'本手旁观':me.folded?'等待下一手':me.allIn?'已全下，等待结算':g.insight?.locked?'精准扶贫 · 有注自动跟，无注自动过':'本轮已投入 '+fmt(me.bet))+'</div>';
  }
  $('dock').innerHTML=html;
  if($('range')){
@@ -305,6 +311,10 @@ document.addEventListener('click',e=>{
  if(a.startsWith('guide'))return dialog('角色技能',roleGuide(a.slice(5)));
  if(a==='soundQuiz'){$('sound').click();b.innerHTML=icon(sound?'music':'mute');return}
  if(a==='quiz')return targets();
+ if(a==='see')return targets(true);
+ if(/^look[0-3]$/.test(a)){
+  $('modal').close();return command('action',{action:'see',amount:+a.slice(-1)});
+ }
  if(/^target[0-3]$/.test(a)){
   $('modal').close();return command('action',{action:'quiz',amount:+a.slice(-1)});
  }

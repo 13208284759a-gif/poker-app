@@ -85,3 +85,28 @@
  .skillButton{padding:5px;font-size:11px}
  #riddle{max-height:94svh}
 }
+/* The inspection is a private, time-stamped pair, even if MAN swaps later. */
+#skillArea .skillButton[data-do=see],.quizSee{color:#07372c;background:linear-gradient(130deg,#b5fce6,#65ddba);border:1px solid #b2ffdf}
+#skillArea .ability:has([data-do=see]),.ability:has(.insight){border-color:#70e1ba90}
+#modal[data-type=seeTargets] .pickPerson b{color:#79f1c6}
+#modal[data-type=seeTargets] .pickPerson:hover{background:#164639;border-color:#70e1ba}
+.insight,.readPair{display:flex;align-items:center;gap:9px}
+.insight{border-left:1px solid #9fe7cd44;padding:0 9px 0 18px;min-width:51%;text-align:left;color:#8df3ce;line-height:1.36}
+.insight strong,.insight small{display:block}
+.insight strong{font-size:14px}.insight small{font-size:12px;color:#c2ded5}
+.insight.locked{color:#ffcb85}.ability:has(.locked){border-color:#ffb35f99}
+.readPair{gap:3px}
+.readPair b{display:grid;place-items:center;background:#fffcf4;color:#12272a;height:36px;min-width:33px;padding:0 3px;border-radius:5px;font:750 16px/1 system-ui;box-shadow:0 2px 4px #061e1966}
+.readPair .red{color:#c62539}
+.privateHole .card{outline:2px solid #71e7bd;box-shadow:0 0 13px #4df0b97a}
+#riddle .insight,#riddle .quizSee{margin:12px auto 0;justify-content:center;border-left:0}
+@media(max-width:590px){
+ .insight{gap:6px;padding:0 2px 0 8px}
+ .insight strong{font-size:12px}.insight small{font-size:10px}
+ .readPair b{font-size:14px;min-width:28px;height:31px}
+}
+@media(max-width:365px){
+ .insight{gap:4px;padding:0 0 0 5px}
+ .insight strong{font-size:11px}.insight small{font-size:9px}
+ .readPair b{min-width:25px;font-size:13px}
+}

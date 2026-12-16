@@ -142,11 +142,15 @@ dialog{max-width:min(430px,92vw);max-height:88dvh;overflow:auto;margin:auto;padd
 #settings{grid-template-columns:1fr 1fr;margin-top:12px}
 .roleHead{display:flex;justify-content:space-between;align-items:center;color:#d3e4d9;margin:18px 0 10px;font-size:14px}
 .roleHead small{color:#cab68d;font-size:12px}
-#rolePicker,#switcher{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#rolePicker,#switcher{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 button[data-role],[data-switch]{background:#061e19ad;padding:10px 2px 7px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:13px;color:#f1f4ea}
-button[data-role] img,[data-switch] img{border-radius:50%;width:clamp(42px,4.3vw,63px);height:auto;margin-bottom:4px}
+button[data-role] img,[data-switch] img{border-radius:50%;width:clamp(42px,4.3vw,60px);max-width:94%;height:auto;margin-bottom:4px}
 button[data-role] strong,[data-switch] strong{font-size:14px}
 button[data-role] small,[data-switch] small{font-size:11px;color:var(--accent)}
+@media(max-width:370px){
+ button[data-role] small,[data-switch] small{font-size:10px;white-space:nowrap}
+ button[data-role] strong,[data-switch] strong{font-size:13px}
+}
 button[data-role][aria-pressed=true],[data-switch][aria-pressed=true]{border-color:var(--gold);background:#294d3a;box-shadow:inset 0 0 0 1px var(--gold)}
 button[data-role]:disabled,[data-switch]:disabled{filter:grayscale(.75)}
 #roleHint{margin:12px 0;min-height:42px;font-size:13px;color:#bfd5c9}

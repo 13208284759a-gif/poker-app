@@ -118,7 +118,7 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dr
     log: [], events: [], result: null, deck: shuffle(),
     trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
     dry, rush:dry >= 2 && players.some(p => p?.role === 'tang'), rushed:false,
-    doubtUsed:false, quizUsed:false, suspended:null,
+    doubtUsed:false, quizUsed:false, suspended:null, insight:null,
     pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
   for (let n = 0; n < 2; n++) {
@@ -172,6 +172,7 @@ function doubt(g,raiser,increment,potBefore){
  const man=g.players.find(p=>active(p)&&p!==raiser&&p.role==='man');
  if(!man)return;
  g.doubtUsed=true;
+ if(g.insight?.target===man.seat)g.insight.stale=true;
  record(g,man,'doubt');
  log(g,'MAN 发动「质疑」');
  log(g,'MAN：我日嘛，这牌你打这么多？');
@@ -184,6 +185,44 @@ function doubt(g,raiser,increment,potBefore){
  if(!aces.length)return;
  const index=aces[randomInt(aces.length)];
  [man.cards[low],g.deck[index]]=[g.deck[index],man.cards[low]];
+}
+// One private snapshot. MAN can still change his hand later. Only compare the
+// hands actually in play at the time of the decision, never the old snapshot.
+function seeTargets(g,owner){
+ const p=g.players[owner];
+ if(g.insight||g.stage==='done'||!active(p)||p.role!=='daye')return [];
+ return clockwise(owner).filter(i=>i!==owner&&active(g.players[i]));
+}
+function compareOnce(g){
+ const info=g.insight;
+ if(info?.result!=='waiting'||g.board.length<3)return;
+ const p=g.players[info.owner];
+ if(p.folded)return;
+ const score=i=>evaluate([...g.players[i].cards,...g.board]).score;
+ const diff=score(info.owner)-score(info.target);
+ info.result=diff<0?'behind':diff>0?'ahead':'tie';
+ info.locked=diff<0;
+ info.judged=g.stage;
+}
+function see(g,owner,target){
+ if(!seeTargets(g,owner).includes(target))throw Error('每手只能看一位未弃牌对手的底牌');
+ const other=g.players[target];
+ g.insight={owner,target,stage:g.stage,cards:other.cards.slice(),result:'waiting',locked:false,stale:false};
+ record(g,g.players[owner],'see',0,target);
+ log(g,'大爷对'+other.name+'发动「精准扶贫」');
+ compareOnce(g);
+ return runForcedTurn(g);
+}
+function locked(g,seat){
+ return g.insight?.locked&&g.insight.owner===seat;
+}
+// Use the ordinary call path so all-in caps, side pots and Tang's withdrawal
+// apply. A pending skill choice is never mistaken for a betting action.
+function runForcedTurn(g){
+ if(!g.pending&&g.stage!=='done'&&locked(g,g.toAct)){
+   return act(g,g.toAct,legal(g,g.toAct).check?'check':'call');
+ }
+ return g;
 }
 function quizTargets(g,owner){
  if(g.quizUsed||g.stage==='done'||g.players[owner]?.role!=='zhang')return [];
@@ -352,12 +391,13 @@ function fallback(g){
  if(kind==='reveal')return ['reveal',randomInt(2)];
  if(kind==='withdraw')return ['keep'];
  if(kind)return ['pass'];
- return [legal(g,g.toAct).check?'check':'fold'];
+ return [legal(g,g.toAct).check?'check':locked(g,g.toAct)?'call':'fold'];
 }
 
 function act(g, seat, action, amount) {
+  if (action==='see')return see(g,seat,amount);
   if (action==='quiz')return quiz(g,seat,amount);
-  if (g.pending) return choice(g,seat,action,amount);
+  if (g.pending) return runForcedTurn(choice(g,seat,action,amount));
   if (action==='claim'){
     claim(g,seat);
     return g;
@@ -371,6 +411,7 @@ function act(g, seat, action, amount) {
   }
   const l = legal(g, seat);
   if (!l) throw new Error('现在不轮到你行动');
+  if (locked(g,seat)&&action!==(l.check?'check':'call'))throw Error('精准扶贫已锁定跟注');
   const p = g.players[seat];
   const shove=action==='allin'||(action==='raise'&&amount===l.max);
   const threat=shove&&p.role==='tang'&&!g.rush&&l.raise ? {
@@ -469,7 +510,7 @@ function advance(g, from) {
           const l=legal(g,next);
           return act(g,next,l.allin?'allin':'call');
         }
-        return;
+        return runForcedTurn(g);
       }
     }
     if(g.stage==='flop'&&live.length>1&&!g.passed&&ableCount<=1){
@@ -489,6 +530,7 @@ function advance(g, from) {
     }[g.stage];
     g.stage = stage;
     for (let i = 0; i < n; i++) g.board.push(g.deck.pop());
+    if(stage==='flop')compareOnce(g);
     log(g, title + ' · 底池 ' + g.pot);
     for (const p of live) if (!p.allIn) p.last = '';
     from = g.dealer;
@@ -559,6 +601,8 @@ function view(g, seat) {
   return {
     players, dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise,
     events: g.events.map(event => ({ ...event })),
+    seeTargets:seeTargets(g,seat),
+    insight:me&&g.insight?.owner===seat?structuredClone(g.insight):null,
     dry:g.dry,rush:g.rush,doubtUsed:g.doubtUsed,quizUsed:g.quizUsed,quizTargets:quizTargets(g,seat),
     pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
     claim:claimAmount(g,seat),claimed:g.claimed,fee:g.fee,trustUsed:g.trustUsed,trustSeat:g.trustSeat,
@@ -568,4 +612,4 @@ function view(g, seat) {
   };
 }
 
-module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount, quizTargets };
+module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets };
