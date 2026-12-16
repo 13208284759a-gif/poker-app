@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 500">
+<defs>
+<linearGradient id="paper" x2=".8" y2="1"><stop stop-color="#fffdf3"/><stop offset=".39" stop-color="#fffdf5"/><stop offset=".89" stop-color="#ddd6c9"/><stop offset="1" stop-color="#faf5eb"/></linearGradient>
+<linearGradient id="ink" x2=".54" y2="1"><stop stop-color="#344052"/><stop offset=".48" stop-color="#111a28"/><stop offset="1" stop-color="#060c14"/></linearGradient>
+<linearGradient id="ruby" x2=".56" y2="1"><stop stop-color="#fa453e"/><stop offset=".55" stop-color="#d5212b"/><stop offset="1" stop-color="#921322"/></linearGradient>
+<linearGradient id="side"><stop stop-color="#000" stop-opacity=".79"/><stop offset=".08" stop-color="#151316" stop-opacity=".28"/><stop offset=".23" stop-color="#fff6d8" stop-opacity=".36"/><stop offset=".37" stop-color="#0b0a08" stop-opacity=".07"/><stop offset=".86" stop-color="#060610" stop-opacity=".56"/><stop offset="1" stop-color="#fff9de" stop-opacity=".08"/></linearGradient>
+<linearGradient id="shine" x2=".8" y2="1"><stop stop-color="#fffde8" stop-opacity=".35"/><stop offset=".57" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#131228" stop-opacity=".26"/></linearGradient>
+<linearGradient id="foil" x2=".42" y2="1"><stop stop-color="#f1c574"/><stop offset=".23" stop-color="#ffedb7"/><stop offset=".43" stop-color="#d09948"/><stop offset=".73" stop-color="#ebc07c"/><stop offset="1" stop-color="#ffefae"/></linearGradient>
+<filter id="sh" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="4" dy="8" stdDeviation="7" flood-color="#020e11" flood-opacity=".48"/></filter>
+<filter id="sf" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="10"/></filter>
+<path id="star" d="M0-11C1-2 2-1 9 0 2 1 1 2 0 11-1 2-2 1-9 0-2-1-1-2 0-11Z"/>
+<path id="s" d="M0-60C-22-32-57-15-57 12-57 40-24 50-6 26-7 42-12 51-24 57H24C12 51 7 42 6 26 24 50 57 40 57 12 57-15 22-32 0-60Z"/>
+<path id="h" d="M0 56C-13 35-58 7-58-22-58-55-16-69 0-36 16-69 58-55 58-22 58 7 13 35 0 56Z"/>
+<path id="a" fill-rule="evenodd" d="M-18 19V16L-14 15-2-20H3L15 15 19 16V19H1V16L6 15 3.6 7H-7L-9.4 15-5 16V19ZM-6 3H2.5L-1.6-10Z"/>
+<g id="as" fill="#121d2b"><use xlink:href="#a"/><use xlink:href="#s" transform="translate(0 39) scale(.217)"/></g>
+<g id="ah" fill="#cf2530"><use xlink:href="#a"/><use xlink:href="#h" transform="translate(0 39) scale(.219)"/></g>
+<g id="stock">
+<rect width="234" height="342" rx="16" y="5" fill="#877965"/>
+<rect width="234" height="342" rx="16" y="3" fill="#d3c9b5"/>
+<rect width="234" height="342" rx="16" fill="url(#paper)" stroke="#fffbef" stroke-width="1.8"/>
+<rect x="7" y="7" width="220" height="328" rx="11" fill="none" stroke="#c5ad84" opacity=".5"/>
+</g>
+<path id="edge" d="M-62 0V10A62 33 0 0 0 62 10V0Z"/>
+<path id="edgeL" d="M-8 32.7Q0 33.3 8 32.7V42.7Q0 43.4-8 42.7ZM36 26.8L49 20V30L36 36.8ZM-36 26.8L-49 20V30L-36 36.8ZM60 8L62 0V10L60 18ZM-60 8L-62 0V10L-60 18Z"/>
+<path id="edgeR" d="M12 32.4L27 29.7V39.7L12 42.4ZM51 18.8L59 10V20L51 28.8ZM-19 31.4L-34 27.6V37.6L-19 41.4ZM-55 15L-61 6V16L-55 25Z"/>
+<g id="base">
+<use xlink:href="#edge" fill="currentColor"/>
+<ellipse rx="62" ry="33" fill="currentColor"/>
+</g>
+<g id="depth">
+<use xlink:href="#edge" fill="url(#side)"/>
+<path d="M-62 8A62 33 0 0 0 62 8" fill="none" stroke="#17101b" stroke-opacity=".55" stroke-width="2.7"/>
+<path d="M-62 3A62 33 0 0 0 62 3" fill="none" stroke="#fff4bf" stroke-opacity=".26"/>
+</g>
+<g id="L"><use xlink:href="#base"/><use xlink:href="#edgeL"/><use xlink:href="#depth"/></g>
+<g id="R"><use xlink:href="#base"/><use xlink:href="#edgeR"/><use xlink:href="#depth"/></g>
+<g id="P"><use xlink:href="#R" transform="scale(-1 1)"/><use xlink:href="#L" y="-10"/><use xlink:href="#R" y="-20"/></g>
+<g id="tooth">
+<path d="M-8-61.5Q0-62.5 8-61.5L6.5-47H-6.5Z"/>
+<path fill="url(#foil)" d="M-2-55L0-59 2-55 0-51Z" transform="rotate(22.5)"/>
+<path d="M-4-53H4" stroke="currentColor" stroke-width="2.5"/>
+</g>
+<g id="pair"><use xlink:href="#tooth"/><use xlink:href="#tooth" transform="rotate(45)"/></g>
+<g id="chip">
+<use xlink:href="#L"/>
+<g transform="scale(1 .532)">
+<circle r="61.5" fill="currentColor" stroke="#fff1d6" stroke-opacity=".48"/>
+<use xlink:href="#pair"/><use xlink:href="#pair" transform="rotate(90)"/><use xlink:href="#pair" transform="rotate(180)"/><use xlink:href="#pair" transform="rotate(270)"/>
+<circle r="47" fill="none" stroke="url(#foil)" stroke-width="2"/>
+<circle r="43" fill="none" stroke="#ffefc4" stroke-dasharray="2 3" stroke-width="2.7"/>
+<circle r="37" fill="#10101b" fill-opacity=".26" stroke="url(#foil)" stroke-width="1.5"/>
+<use xlink:href="#s" transform="scale(.38)" fill="url(#foil)"/>
+<circle r="61.5" fill="url(#shine)"/>
+</g>
+</g>
+<g id="triple"><use xlink:href="#P"/><use xlink:href="#P" y="-30"/><use xlink:href="#P" y="-60"/></g>
+</defs>
+<g stroke="#f7d992" fill="none">
+<ellipse cx="310" cy="252" rx="286" ry="207" opacity=".29"/>
+<ellipse cx="310" cy="252" rx="293" ry="214" opacity=".19" stroke-dasharray="1 7" stroke-width="3"/>
+</g>
+<g fill="url(#foil)">
+<use xlink:href="#star" transform="translate(33 201) scale(1.3)"/>
+<use xlink:href="#star" transform="translate(49 178) scale(.55)"/>
+<use xlink:href="#star" transform="translate(570 165) scale(1.55)"/>
+<use xlink:href="#star" transform="translate(549 145) scale(.65)"/>
+<g opacity=".8"><use xlink:href="#star" transform="translate(49 238) scale(.35)"/>
+<use xlink:href="#star" transform="translate(561 212) scale(.4)"/>
+<circle cx="596" cy="135" r="2.6"/><circle cx="531" cy="58" r="2"/>
+<circle cx="39" cy="157" r="1.4"/><circle cx="120" cy="49" r="2.2"/></g>
+</g>
+<g filter="url(#sh)">
+<g transform="matrix(.95 -.37 .35 .915 40 120)">
+<use xlink:href="#stock"/>
+<use xlink:href="#ah" x="33" y="39"/>
+<use xlink:href="#ah" transform="translate(201 303) rotate(180)"/>
+<use xlink:href="#h" transform="translate(117 171) scale(1.16)" fill="url(#ruby)"/>
+</g>
+</g>
+<g filter="url(#sh)">
+<g transform="matrix(.998 .205 -.201 .95 297 38)">
+<use xlink:href="#stock"/>
+<use xlink:href="#as" x="33" y="39"/>
+<use xlink:href="#as" transform="translate(201 303) rotate(180)"/>
+<g transform="translate(117 171)">
+<use xlink:href="#s" transform="scale(1.27)" fill="url(#ink)"/>
+<path d="M0-66C-27-34-66-13-66 15-66 48-27 53-7 23M0-66C27-34 66-13 66 15 66 48 27 53 7 23M0 36Q-1 52-14 66H14Q1 52 0 36Z" fill="none" stroke="url(#foil)" stroke-width="1.25"/>
+<use xlink:href="#star" transform="translate(0 -6) scale(1.15)" fill="url(#foil)"/>
+</g>
+</g>
+</g>
+<g fill="#041211" opacity=".68" filter="url(#sf)">
+<ellipse cx="150" cy="397" rx="108" ry="33"/><ellipse cx="257" cy="436" rx="131" ry="27"/><ellipse cx="486" cy="413" rx="72" ry="35"/>
+</g>
+<g color="#cc202d" fill="#fff2ce" transform="translate(106 373)" filter="url(#sh)">
+<use xlink:href="#triple"/><use xlink:href="#chip" y="-90"/>
+</g>
+<g color="#1a2b49" fill="#f5d898" transform="translate(523 353) scale(.94)" filter="url(#sh)">
+<use xlink:href="#P"/><use xlink:href="#P" y="-30"/><use xlink:href="#chip" y="-60"/>
+</g>
+<g color="#1a2b49" fill="#ffe5a9" transform="translate(191 409) rotate(3)" filter="url(#sh)">
+<use xlink:href="#P"/><use xlink:href="#chip" y="-30"/>
+</g>
+<g color="#c39240" fill="#fff6d7" transform="translate(398 429) rotate(-10) scale(.99 1)" filter="url(#sh)">
+<use xlink:href="#chip"/>
+</g>
+<g color="#d1272d" fill="#fff5d8" transform="translate(499 419) rotate(7) scale(.96 1)" filter="url(#sh)">
+<use xlink:href="#chip"/>
+</g>
+<g transform="translate(298 417) rotate(-8)">
+<ellipse cy="17" rx="66" ry="40" filter="url(#sf)" fill="#061112" opacity=".6"/><g transform="scale(1 .6)">
+<circle cy="16" r="66" fill="#857459"/>
+<circle cy="12" r="66" fill="#d8c8a9"/>
+<circle r="66" fill="url(#paper)" stroke="#fff7ec" stroke-width="2"/>
+<circle r="59" fill="none" stroke="#132032" stroke-width="2.5"/>
+<circle r="54" fill="none" stroke="#b9a787"/>
+<use xlink:href="#s" fill="#172336" transform="translate(0 -28) scale(.16)"/>
+<use xlink:href="#star" fill="#b38d54" transform="translate(0 30) scale(.8)"/>
+<text y="9" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="21" letter-spacing="1" fill="#172336">DEALER</text>
+</g>
+</g>
+</svg>
