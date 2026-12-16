@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061e1b">
+<title>河牌局 · 德州扑克</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+ <div class="brand"><img src="/mark.svg" alt="">河牌局 <b>RIVER CLUB</b></div>
+ <div id="roomHead" hidden></div>
+ <div class="tools">
+  <button id="history" class="tool" hidden aria-label="牌局记录" title="牌局记录"><i data-icon="log"></i><span>记录</span></button>
+  <button id="rules" class="tool" aria-label="玩法说明" title="玩法说明"><i data-icon="help"></i><span>玩法说明</span></button>
+  <button id="sound" class="tool" title="开关声音" aria-label="开关声音"></button>
+  <button id="exit" class="tool" aria-label="离开牌桌" title="离开牌桌" hidden><i data-icon="exit"></i><span>离桌</span></button>
+ </div>
+</header>
+<main id="lobby">
+ <section class="art">
+  <img src="/deal.svg" alt="一对 A 与筹码" width="620" height="500">
+  <div class="monogram">TEXAS HOLD’EM</div>
+ </section>
+ <section class="panel">
+  <div class="heading"><h1>德州扑克</h1><small><i data-icon="people"></i>2–4 人</small></div>
+  <div class="tabs"><button id="createTab">创建房间</button><button id="joinTab">加入房间</button></div>
+  <form id="entry">
+   <label for="name">玩家昵称</label>
+   <div class="input-wrap"><i data-icon="user"></i><input id="name" maxlength="10" placeholder="输入你的昵称" autocomplete="nickname" required><button type="button" id="dice" title="随机昵称" aria-label="随机昵称"><i data-icon="dice"></i></button></div>
+   <div id="settings">
+    <label>起始筹码<select id="stack"><option value="500">500</option><option value="1000" selected>1,000</option><option value="2000">2,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select></label>
+    <label>小盲 / 大盲<select id="blind"><option value="1">1 / 2</option><option value="2">2 / 4</option><option value="5" selected>5 / 10</option><option value="10">10 / 20</option><option value="25">25 / 50</option><option value="50">50 / 100</option></select></label>
+    <label>行动时间<select id="seconds"><option value="15">15 秒</option><option value="30" selected>30 秒</option><option value="60">60 秒</option></select></label>
+   </div>
+   <div id="joinField" hidden><label for="code">房间号</label><input id="code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="输入 6 位房间号" autocomplete="off"></div>
+   <button class="gold" type="submit" id="enter"></button>
+  </form>
+  <button class="practice" id="practice"><i data-icon="bot"></i> 单人练习</button>
+  <button id="back" hidden class="practice"></button>
+ </section>
+</main>
+<footer id="foot"><span>无限注德州</span><em>♦</em><span>仅供娱乐，筹码无现金价值</span></footer>
+<main id="room" hidden>
+ <div class="subbar"><div id="roomInfo"></div><div id="linkState"><b></b>已连接</div></div>
+ <section class="arena">
+  <div class="felt"><div class="rail"></div></div>
+  <div id="center"></div>
+  <div id="chairs"></div>
+ </section>
+ <div id="dock"></div>
+</main>
+<dialog id="modal"><div class="dialogHead"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div><div id="content"></div></dialog>
+<div id="toast" role="status"></div>
+</body></html>
