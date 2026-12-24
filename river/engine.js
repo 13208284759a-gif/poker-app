@@ -118,7 +118,7 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dr
     log: [], events: [], result: null, deck: shuffle(),
     trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
     dry, rush:dry >= 2 && players.some(p => p?.role === 'tang'), rushed:false,
-    doubtUsed:false, quizUsed:false, suspended:null, insight:null,
+    quizUsed:false, suspended:null, insight:null,
     pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
   for (let n = 0; n < 2; n++) {
@@ -167,27 +167,7 @@ function announceRush(g,p){
  log(g,'小唐：诶呀 我难得想了，推了');
  record(g,p,'rush');
 }
-function doubt(g,raiser,increment,potBefore){
- if(g.doubtUsed || 3*increment<potBefore)return;
- const man=g.players.find(p=>active(p)&&p!==raiser&&p.role==='man');
- if(!man)return;
- g.doubtUsed=true;
- if(g.insight?.target===man.seat)g.insight.stale=true;
- record(g,man,'doubt');
- log(g,'MAN 发动「质疑」');
- log(g,'MAN：我日嘛，这牌你打这么多？');
- // Never reveal the displaced card, chosen suit or even whether MAN already
- // held AA. No card may be copied from the board or another player's hand.
- const low=RANKS.indexOf(man.cards[0][0])<=RANKS.indexOf(man.cards[1][0])?0:1;
- if(man.cards[low][0]==='A')return;
- const aces=[];
- g.deck.forEach((card,i)=>{if(card[0]==='A')aces.push(i)});
- if(!aces.length)return;
- const index=aces[randomInt(aces.length)];
- [man.cards[low],g.deck[index]]=[g.deck[index],man.cards[low]];
-}
-// One private snapshot. MAN can still change his hand later. Only compare the
-// hands actually in play at the time of the decision, never the old snapshot.
+// One private snapshot; compare the actual hands on the flop.
 function seeTargets(g,owner){
  const p=g.players[owner];
  if(g.insight||g.stage==='done'||!active(p)||p.role!=='daye')return [];
@@ -207,7 +187,7 @@ function compareOnce(g){
 function see(g,owner,target){
  if(!seeTargets(g,owner).includes(target))throw Error('每手只能看一位未弃牌对手的底牌');
  const other=g.players[target];
- g.insight={owner,target,stage:g.stage,cards:other.cards.slice(),result:'waiting',locked:false,stale:false};
+ g.insight={owner,target,stage:g.stage,cards:other.cards.slice(),result:'waiting',locked:false};
  record(g,g.players[owner],'see',0,target);
  log(g,'大爷对'+other.name+'发动「精准扶贫」');
  compareOnce(g);
@@ -422,7 +402,6 @@ function act(g, seat, action, amount) {
     action = l.max <= g.currentBet ? 'call' : 'raise';
     amount = l.max;
   }
-  const potBefore=g.pot, priorBet=g.currentBet;
   switch (action) {
     case 'fold':
       p.folded = true;
@@ -458,7 +437,6 @@ function act(g, seat, action, amount) {
     default: throw new Error('无效操作');
   }
   log(g, p.name + ' ' + p.last);
-  if(action==='raise')doubt(g,p,amount-priorBet,potBefore);
   g.acted[seat] = g.currentBet;
   g.offered=false;
   if(shove && p.role==='man' && !g.trustUsed){
@@ -603,7 +581,7 @@ function view(g, seat) {
     events: g.events.map(event => ({ ...event })),
     seeTargets:seeTargets(g,seat),
     insight:me&&g.insight?.owner===seat?structuredClone(g.insight):null,
-    dry:g.dry,rush:g.rush,doubtUsed:g.doubtUsed,quizUsed:g.quizUsed,quizTargets:quizTargets(g,seat),
+    dry:g.dry,rush:g.rush,quizUsed:g.quizUsed,quizTargets:quizTargets(g,seat),
     pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
     claim:claimAmount(g,seat),claimed:g.claimed,fee:g.fee,trustUsed:g.trustUsed,trustSeat:g.trustSeat,
     peek:g.peeks[seat]||null,notice:g.notice,

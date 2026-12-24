@@ -189,16 +189,17 @@ test('A quiz suspends the locked action until the answer; an automatic call stil
   assert.ok(insight(g).locked);
 });
 
-test('MAN changing a card keeps the private snapshot intact; flop comparison uses his actual hand', () => {
+test('Daye sees original MAN cards after a raise; MAN trust still wins', () => {
   const g = deal('man');
   g.players[2].cards = ['Kc','6c'];
   g.deck = ['2d','8c','9s','2h','3s','Jd','4s','2c','As'].reverse();
   act(g,2,'see',1);
   move(g,'raise',20); move(g,'call'); move(g,'call'); move(g,'call');
-  assert.deepEqual(g.players[1].cards,['Qs','As']);
+  assert.deepEqual(g.players[1].cards,['Qs','7d']);
   assert.deepEqual(insight(g).cards,['Qs','7d']);
   assert.doesNotMatch(JSON.stringify(view(g,2)),/As/);
-  assert.ok(insight(g).locked);
+  assert.equal(insight(g).result,'ahead');
+  assert.equal(insight(g).locked,false);
   move(g,'allin');
   assert.equal(g.stage,'done');
   assert.equal(g.trustSeat,1);

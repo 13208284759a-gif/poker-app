@@ -425,7 +425,7 @@ test('Two losing deals force Tang to shove at the first opportunity with no with
   assert.equal(s.seats.reduce((sum, p) => sum + p.stack, 0), TOTAL);
 });
 
-test('MAN reacts once at an exact one-third raise and keeps both hole cards private', async t => {
+test('MAN keeps both hole cards unchanged and private after repeated opponent raises', async t => {
   const { host, call, act, fill, state, players } = await table(t);
   await fill();
   let s = (await call(host, 'start')).state;
@@ -433,27 +433,20 @@ test('MAN reacts once at an exact one-third raise and keeps both hole cards priv
   assert.equal(s.game.pot, 40);
   const prior = await Promise.all(players.map((_, i) => state(i)));
   s = await act(s, 'raise', 13);
-  assert.equal(s.game.doubtUsed, false);
   s = await act(s, 'call');
-  assert.equal(s.game.doubtUsed, false);
   assert.equal(s.game.pot, 66);
   s = await act(s, 'raise', 35); // +22, exactly one third of 66.
-  assert.equal(s.game.doubtUsed, true);
   const after = await Promise.all(players.map((_, i) => state(i)));
   const cards = after.map((v, i) => v.game.players[i].cards);
   const before = prior.map((v, i) => v.game.players[i].cards);
   assert.equal(new Set([...cards.flat(), ...s.game.board]).size, 11);
-  // One card has been burned. With fewer than three aces visible at least one is still undealt.
-  const aces = list => list.filter(c => c[0] === 'A').length;
-  if (aces([...before.flat(), ...s.game.board]) < 3) {
-    assert.equal(aces(cards[2]), Math.min(2, aces(before[2]) + 1));
-  }
+  assert.deepEqual(cards, before);
   for (const i of [0, 1, 3]) {
     assert.deepEqual(cards[i], before[i]);
     assert.deepEqual(after[i].game.players[2].cards, []);
     for (const c of cards[2]) assert.ok(!JSON.stringify(after[i]).includes(JSON.stringify(c)));
   }
   s = await act(s, 'raise', 75); // +40, another qualifying raise.
-  assert.equal(s.game.events.filter(e => e.kind === 'doubt').length, 1);
+  assert.equal(s.game.events.filter(e => e.kind === 'doubt').length, 0);
   assert.deepEqual((await state(2)).game.players[2].cards, cards[2]);
 });

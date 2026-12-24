@@ -2,7 +2,7 @@
 // Dialogue is rendered offline in Sichuanese. One local audio sprite keeps the
 // same pronunciation across platforms and avoids sending game data to a TTS API.
 const voices=(()=>{
- const times={"rush": [0.156, 2.25179], "doubt": [2.48779, 2.69779], "quiz": [5.26558, 6.24404], "options": [11.58962, 2.43454], "offer": [14.10417, 2.47192], "withdraw": [16.65608, 2.90958], "claim": [19.64567, 2.66546], "trust": [22.39112, 1.10325], "right": [23.57437, 1.85917], "wrong": [25.51354, 1.82275], "call": [27.41629, 0.80642], "raise": [28.30271, 0.954], "allin": [29.33671, 0.74454], "check": [30.16125, 0.60333], "fold": [30.84458, 1.43479], "see": [32.35938, 3.25446], "lock": [35.69383, 1.75133]};
+ const times={"rush": [0.156, 2.25179], "quiz": [5.26558, 6.24404], "options": [11.58962, 2.43454], "offer": [14.10417, 2.47192], "withdraw": [16.65608, 2.90958], "claim": [19.64567, 2.66546], "trust": [22.39112, 1.10325], "right": [23.57437, 1.85917], "wrong": [25.51354, 1.82275], "call": [27.41629, 0.80642], "raise": [28.30271, 0.954], "allin": [29.33671, 0.74454], "check": [30.16125, 0.60333], "fold": [30.84458, 1.43479], "see": [32.35938, 3.25446], "lock": [35.69383, 1.75133]};
  let context,buffer,load,serial=0,end=0;
  const playing=new Set();
  function mount(ctx){
@@ -48,7 +48,7 @@ const voices=(()=>{
  }
  function sync(events){
   if(!events.length)return;
-  const specials=events.map(e=>e.kind).filter(k=>['offer','withdraw','trust','claim','rush','doubt','quiz','right','wrong','see','lock'].includes(k));
+  const specials=events.map(e=>e.kind).filter(k=>['offer','withdraw','trust','claim','rush','quiz','right','wrong','see','lock'].includes(k));
   if(specials.length){
    const follow=specials.length===1&&specials[0]==='lock';
    play(specials.flatMap(k=>k==='quiz'?['quiz','options']:[k]),!follow);

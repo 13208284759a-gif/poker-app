@@ -11,8 +11,7 @@ const skillBook={
   ['rush','被动','两手没收池，第三手必推','连续两手没赢到筹码，第三手首次行动时自动全下，无法撤回。赢得边池或平分底池也算收池。']
  ],
  man:[
-  ['trust','主动','主动全下，全桌弃牌 · 整局一次','首次主动全下，其他人自动说“信任！”并弃牌。普通跟注不触发。整场限一次。'],
-  ['doubt','被动','对手下够 ⅓ 池，换一张 A','每手首次有人下注或加注增量达到行动前底池的三分之一，就把较小的非 A 底牌换成 A。跟注不触发，已是 AA 或牌堆无 A 则保留原牌。']
+  ['trust','主动','主动全下，全桌弃牌 · 整局一次','首次主动全下，其他人自动说“信任！”并弃牌。普通跟注不触发。整场限一次。']
  ],
  zhang:[
   ['claim','主动','翻牌圈领底池的 5%','翻牌圈可领一次当前底池的 5%，向下取整，不用等自己行动。'],
@@ -20,7 +19,7 @@ const skillBook={
  ]
 };
 const skillHeading=(k,n)=>n?ROLES[k].second:ROLES[k].skill;
-const tagline={lan:'每位买家付 50',tang:'撤回全下 · 连输必推',man:'全桌弃牌 · 换 A',zhang:'领 5% · 出题收 50',daye:'看两张 · 落后必跟'};
+const tagline={lan:'每位买家付 50',tang:'撤回全下 · 连输必推',man:'全桌弃牌 · 整局一次',zhang:'领 5% · 出题收 50',daye:'看两张 · 落后必跟'};
 const skillText=k=>skillBook[k].map((row,n)=>'<div><b>'+skillHeading(k,n)+'</b> '+row[2]+'</div>').join('');
 function roleGuide(key){
  return (key?[key]:roleList).map(k=>'<section class="guideCard" style="--accent:'+ROLES[k].color+'"><h3>'+portrait(k)+ROLES[k].name+'</h3>'+
@@ -32,13 +31,13 @@ function roleGuide(key){
 function privateRead(g){
  const info=g.insight;
  if(!info)return '';
- const {target,result,cards,stale,stage,judged,locked}=info;
+ const {target,result,cards,stage,judged,locked}=info;
  const value={behind:'落后 · 自动跟到底',ahead:'领先 · 自由行动',tie:'平手 · 自由行动'};
  const message=result==='waiting'?(g.result||g.players[info.owner].folded?'未判定':'等翻牌再比 · 可自由行动'):
    stages[judged]+(g.result?value[result].split(' · ')[0]:value[result]);
  const pair=cards.map(c=>'<b class="'+('hd'.includes(c[1])?'red':'')+'">'+cardName(c)+'</b>').join('');
  return '<div class="insight'+(locked?' locked':'')+'" aria-live="polite"><div class="readPair">'+pair+'</div>'+
-  '<div><small>'+esc(g.players[target].name)+' · '+stages[stage]+'所见'+(stale?'（已触发质疑）':'')+'</small><strong>'+message+'</strong></div></div>';
+  '<div><small>'+esc(g.players[target].name)+' · '+stages[stage]+'所见'+'</small><strong>'+message+'</strong></div></div>';
 }
 function statusLine(s){
  const k=s.seats[s.you].role,r=ROLES[k],g=s.game,p=g?.players[s.you],live=g&&p&&!g.result;
@@ -57,7 +56,6 @@ function statusLine(s){
    if(key==='withdraw'&&g.rush){text='本手强制全下，不可撤回';used=true}
    if(key==='rush')badge=g.rush?'强制':(g.dry||0)+'/2';
    if(key==='trust'&&g.trustUsed){badge='已用';used=true}
-   if(key==='doubt'&&g.doubtUsed){badge='已触发';used=true}
    if(key==='claim'){
     if(g.claimed){badge='+'+fmt(g.fee);used=true}
     else if(g.claim>0&&!g.pending)action=btn('claim','领取 '+fmt(g.claim),'skillButton');

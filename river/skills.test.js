@@ -327,9 +327,9 @@ test('Tang announces once, auto-shoves on his first betting decision and may nev
   play(g, 'pass'); play(g, 'pass'); play(g, 'pass');
   assert.equal(g.toAct, 3);
   play(g, 'call');
-  assert.deepEqual(g.events.slice(-3).map(e => e.kind), ['rush','allin','doubt']);
+  assert.deepEqual(g.events.slice(-2).map(e => e.kind), ['rush','allin']);
   assert.equal(g.log.filter(s => s.includes('诶呀 我难得想了，推了')).length, 1);
-  assert.equal(g.log.filter(s => s.includes('我日嘛，这牌你打这么多？')).length, 1);
+  assert.equal(g.events.some(e => e.kind === 'doubt'), false);
   assert.equal(g.players[0].stack, 0);
   assert.equal(g.threat, null);
   play(g, 'call');
@@ -357,32 +357,20 @@ test('Tang receiving part of a split side pot resets the streak even after losin
   conserved(g,850);
 });
 
-test('Only a qualifying opponent increment can cause doubt, using a real undealt ace', () => {
-  for(const [hand,deck,after] of [
-    [['Kh','5c'],['2h','Ac','4d'],['Kh','Ac']],
-    [['Ah','5c'],['2h','Ac','4d'],['Ah','Ac']],
-    [['Ah','Ad'],['2h','Ac','4d'],['Ah','Ad']],
-    [['Kh','5c'],['2h','7s','4d'],['Kh','5c']]
-  ]){
-    const g=table(['man',null,null,null]);
-    g.players[0].cards=hand.slice();
-    g.deck=deck.slice();
-    const before=[...g.players[0].cards,...g.deck].sort();
-    play(g,'raise',20);
-    assert.equal(g.doubtUsed,true);
-    assert.deepEqual(g.players[0].cards,after);
-    assert.deepEqual([...g.players[0].cards,...g.deck].sort(),before);
-    assert.deepEqual(view(g,1).players[0].cards,[]);
-    assert.deepEqual(g.events.at(-1),{id:4,kind:'doubt',seat:0,amount:0,to:0,stage:'preflop'});
-    play(g,'call');play(g,'raise',100);
-    assert.equal(g.events.filter(x=>x.kind==='doubt').length,1);
-  }
-  const h=table([null,null,null,'man']);
-  play(h,'raise',20);
-  assert.equal(h.doubtUsed,false);
-  const f=table([null,null,null,'man']);
-  play(f,'fold');play(f,'allin');
-  assert.equal(f.doubtUsed,false);
+test('MAN keeps his original cards when opponents raise, even with an undealt ace', () => {
+  const g=table(['man',null,null,null]);
+  g.players[0].cards=['Kh','5c'];
+  g.deck=['2h','Ac','4d'];
+  const before=g.deck.slice();
+  play(g,'raise',20);
+  assert.deepEqual(g.players[0].cards,['Kh','5c']);
+  assert.deepEqual(g.deck,before);
+  assert.deepEqual(view(g,1).players[0].cards,[]);
+  assert.equal(g.events.some(e=>e.kind==='doubt'),false);
+  play(g,'call');play(g,'raise',100);
+  assert.deepEqual(g.players[0].cards,['Kh','5c']);
+  assert.deepEqual(g.deck,before);
+  assert.equal(g.events.some(e=>e.kind==='doubt'),false);
 });
 
 test('Zhang may ask after folding, target a folded seat and receive no more than the stack', () => {

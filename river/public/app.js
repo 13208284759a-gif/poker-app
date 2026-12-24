@@ -219,7 +219,7 @@ function chair(i,pos){
  let badges='';
  if(gp){if(i===g.dealer)badges+='<b class="dealer">D</b>';if(i===g.sb||i===g.bb)badges+='<b class="blind">'+(i===g.sb?'SB':'BB')+'</b>'}
  const last=p.stack===0&&(!gp||g?.result)?'已淘汰':!p.online?'已离线':!g?(s.host===i?'房主':'已入座'):!gp?'等待下一手':'';
- const visibleRead=g?.insight?.target===i&&!g.insight.stale&&!gp?.cards.length;
+ const visibleRead=g?.insight?.target===i&&!gp?.cards.length;
  const cards=gp?'<div class="hole'+(visibleRead?' privateHole':'')+'">'+(gp.cards.length?gp.cards.map(c=>card(c)).join(''):visibleRead?g.insight.cards.map(c=>card(c)).join(''):p.role==='lan'&&g.peek?card(g.peek)+card():card()+card())+'</div>':'';
  return '<div data-seat="'+i+'" class="chair pos'+pos+(acting?' acting':'')+(gp?.folded?' folded':'')+(won?' winner':'')+'">'+
  cards+'<div class="seatInfo" data-do="guide'+p.role+'" title="查看'+p.name+'的技能"><div class="avatar av'+i+'">'+portrait(p.role)+'</div><div class="who"><div class="nickname">'+esc(p.name)+(me?' <small>我</small>':p.bot?' <small>AI</small>':'')+'</div><strong>'+fmt(p.stack)+'</strong></div><div class="badges">'+badges+'</div><div class="tagSlot"></div></div>'+

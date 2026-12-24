@@ -75,15 +75,15 @@ test('withdrawal and refund, off-turn claim and trust are recorded once on the o
   const g = table(['tang', 'man', 'zhang', 'lan']);
   move(g, 'call');
   move(g, 'allin');
-  assert.deepEqual(last(g), { id: 5, seat: 1, stage: 'preflop', kind: 'doubt', amount: 0, to: 0 });
+  assert.deepEqual(last(g), { id: 4, seat: 0, stage: 'preflop', kind: 'allin', amount: 5000, to: 5000, isCall: false });
   move(g, 'call');
   const kept = structuredClone(g);
   move(kept, 'keep');
-  assert.deepEqual(last(kept), { id: 7, seat: 0, stage: 'preflop', kind: 'keep', amount: 0, to: 0 });
+  assert.deepEqual(last(kept), { id: 6, seat: 0, stage: 'preflop', kind: 'keep', amount: 0, to: 0 });
   move(g, 'withdraw');
   assert.deepEqual(events(g).slice(-2), [
-    { id: 7, seat: 0, stage: 'preflop', kind: 'withdraw', amount: 5000, to: 0 },
-    { id: 8, seat: 1, stage: 'preflop', kind: 'refund', amount: 4995, to: 0 }
+    { id: 6, seat: 0, stage: 'preflop', kind: 'withdraw', amount: 5000, to: 0 },
+    { id: 7, seat: 1, stage: 'preflop', kind: 'refund', amount: 4995, to: 0 }
   ]);
   move(g, 'call');
   move(g, 'check');
@@ -93,9 +93,9 @@ test('withdrawal and refund, off-turn claim and trust are recorded once on the o
   move(g, 'allin');
   assert.equal(g.stage, 'done');
   assert.deepEqual(events(g).slice(-3), [
-    { id: 11, seat: 2, stage: 'flop', kind: 'claim', amount: 1, to: 0 },
-    { id: 12, seat: 1, stage: 'flop', kind: 'allin', amount: 4990, to: 4990, isCall: false },
-    { id: 13, seat: 1, stage: 'flop', kind: 'trust', amount: 0, to: 0 }
+    { id: 10, seat: 2, stage: 'flop', kind: 'claim', amount: 1, to: 0 },
+    { id: 11, seat: 1, stage: 'flop', kind: 'allin', amount: 4990, to: 4990, isCall: false },
+    { id: 12, seat: 1, stage: 'flop', kind: 'trust', amount: 0, to: 0 }
   ]);
 });
 
