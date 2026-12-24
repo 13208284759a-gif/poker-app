@@ -2,7 +2,7 @@
 const http = require('node:http');
 const { readFileSync } = require('node:fs');
 const { randomBytes, randomInt } = require('node:crypto');
-const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets } = require('./engine');
+const { start, act, view, legal, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets, canStargaze } = require('./engine');
 const ROLES = require('./public/roles');
 const STACK = 5000, roles=Object.keys(ROLES);
 const assets = new Map(Object.entries({
@@ -38,7 +38,7 @@ function snapshot(r,you){
  if(game)game.seeTargets=game.seeTargets.filter(i=>!r.seats[i]?.left);
  // A new occupant must never inherit a previous seat's cards.
  if(game && r.dealt[you]!==r.seats[you].key){
-   game.handName='';game.insight=game.peek=null;game.seeTargets=[];
+   game.handName='';game.insight=game.peek=game.stargaze=null;game.seeTargets=[];
    if(game.players[you] && (!game.result?.showdown||game.players[you].folded))game.players[you].cards=[];
  }
  return {code:r.code,you,host:r.host,hand:r.hand,rev:r.rev,practice:r.practice,blind:r.blind,stack:r.stack,
@@ -57,6 +57,7 @@ function elect(r){
 }
 function advance(r,keepClock=false){
  r.trustUsed=r.game.trustUsed;
+ r.starReadyHand=r.game.starReadyHand;
  const priorDeadline=r.deadline;
  const now=Date.now();
  if(r.game.suspended&&!r.quizClock){
@@ -94,7 +95,7 @@ function next(r,i){
    return {name:p.name,role:p.role,stack:p.stack};
  });
  r.dealt=r.seats.map((p,i)=>seats[i]?p.key:null);
- r.game=start(seats,r.dealer,r.blind,!!r.trustUsed,r.dry);
+ r.game=start(seats,r.dealer,r.blind,!!r.trustUsed,r.dry,r.hand+1,r.starReadyHand);
  r.dealer=r.game.dealer;
  r.hand++;
  advance(r);
@@ -120,11 +121,13 @@ function botTurn(g,i,seats){
    if(targets.length)return act(g,i,'quiz',targets[randomInt(targets.length)]);
  }
  if(canOffer(g,i)&&r<26)return act(g,i,'offer');
+ if(g.stage==='turn'&&canStargaze(g,i))return act(g,i,'stargaze');
  if(p.role==='man'&&!g.trustUsed&&l.raise&&r<5)return act(g,i,'allin');
  if(p.role==='tang'&&l.raise&&r<6)return act(g,i,'allin');
  const [a,b]=p.cards;
  const rank=c=>'23456789TJQKA'.indexOf(c[0])+2;
- const strength=g.board.length?Math.floor(evaluate([...p.cards,...g.board]).score/15**5)
+ const knownRiver=g.stage==='turn'&&g.starPeek?.owner===i?[g.starPeek.card]:[];
+ const strength=g.board.length?Math.floor(evaluate([...p.cards,...g.board,...knownRiver]).score/15**5)
     :(rank(a)===rank(b)?2:(rank(a)+rank(b)>=22||a[1]===b[1]?1:0));
  const expensive=l.call>Math.max(g.bigBlind*3,g.pot*.23);
  if(l.raise && g.currentBet<g.bigBlind*8 && r<(strength>=2?30:strength?11:4)) {
@@ -161,7 +164,7 @@ function createServer(){
    const p=player(b.role??roles[0]);
    let code;do{code=String(randomInt(100000,1000000))}while(rooms.has(code));
    const r={code,practice,hand:0,host:0,rev:1,game:null,dealer:-1,deadline:0,seen:now,seconds,stack,blind,
-    seats:[p,null,null,null],waiting:new Set()};
+    seats:[p,null,null,null],waiting:new Set(),starReadyHand:1};
    if(practice){
     const pool=roles.filter(k=>k!==p.role);
     for(let i=1;i<r.seats.length;i++)r.seats[i]=player(pool.splice(randomInt(pool.length),1)[0],true);
@@ -224,7 +227,7 @@ function createServer(){
   }else if(path==='action'){
     if(!live(r)||b.rev!==r.rev)fail('牌局已更新，请重新确认',409);
     const {toAct,pending,stage}=r.game;
-    const independent=b.action==='claim'&&!pending||b.action==='see';
+    const independent=b.action==='claim'&&!pending||b.action==='see'||b.action==='stargaze';
     if(b.action==='quiz'||b.action==='see'){
       if(!Number.isInteger(b.amount)||!r.seats[b.amount]||r.seats[b.amount].left)fail('请选择仍在牌桌的玩家');
     }else if(i!==r.game.toAct&&!independent)fail('还没轮到你');
@@ -240,7 +243,7 @@ function createServer(){
    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
    const path=req.url.split('?')[0];
    if(req.method==='GET'||req.method==='HEAD'){
-    if(path==='/healthz')return send(res,{ok:true,version:'river-four-6'});
+    if(path==='/healthz')return send(res,{ok:true,version:'river-four-7'});
     const asset=assets.get(path);
     if(!asset)fail('未找到',404);
     if(!cache.has(path))cache.set(path,readFileSync(__dirname+'/public/'+asset));

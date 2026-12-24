@@ -85,7 +85,7 @@
  .skillButton{padding:5px;font-size:11px}
  #riddle{max-height:94svh}
 }
-/* The inspection is a private, time-stamped pair, even if MAN swaps later. */
+/* The inspection is a private, time-stamped pair. */
 #skillArea .skillButton[data-do=see],.quizSee{color:#07372c;background:linear-gradient(130deg,#b5fce6,#65ddba);border:1px solid #b2ffdf}
 #skillArea .ability:has([data-do=see]),.ability:has(.insight){border-color:#70e1ba90}
 #modal[data-type=seeTargets] .pickPerson b{color:#79f1c6}
@@ -110,3 +110,9 @@
  .insight strong{font-size:11px}.insight small{font-size:9px}
  .readPair b{min-width:25px;font-size:13px}
 }
+
+/* Stargaze reveals the card only in MAN's private skill area. */
+.starPeek{background:#fff9e9;color:#12272a;min-width:43px;padding:8px 5px;border-radius:6px;text-align:center;font-weight:800;font-size:17px;box-shadow:0 0 12px #ffcd6766;white-space:nowrap}
+.starPeek.red{color:#c62539}
+#skillArea .starButton{background:linear-gradient(135deg,#ffe59c,#e3b557);color:#392809}
+@media(max-width:590px){.starPeek{min-width:34px;padding:6px 3px;font-size:14px}}

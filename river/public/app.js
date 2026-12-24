@@ -320,7 +320,7 @@ document.addEventListener('click',e=>{
  }
  if(/^answer[ABC]$/.test(a))return command('action',{action:'answer',amount:a.slice(-1)});
  if(a==='start')return command('start');
- if(['claim','withdraw','keep','offer','pass','buy'].includes(a))return command('action',{action:a});
+ if(['stargaze','claim','withdraw','keep','offer','pass','buy'].includes(a))return command('action',{action:a});
  if(a==='reveal0'||a==='reveal1')return command('action',{action:'reveal',amount:+a.slice(-1)});
  if(!l)return;
  if(a==='bet'||a==='cancelBet'){

@@ -11,7 +11,8 @@ const skillBook={
   ['rush','被动','两手没收池，第三手必推','连续两手没赢到筹码，第三手首次行动时自动全下，无法撤回。赢得边池或平分底池也算收池。']
  ],
  man:[
-  ['trust','主动','主动全下，全桌弃牌 · 整局一次','首次主动全下，其他人自动说“信任！”并弃牌。普通跟注不触发。整场限一次。']
+  ['trust','主动','主动全下，全桌弃牌 · 整局一次','首次主动全下，其他人自动说“信任！”并弃牌。普通跟注不触发。整场限一次。'],
+  ['stargaze','主动','提前看最后一张河牌 · CD 10 手','第一手即可发动。河牌发出前，只要尚未弃牌且没有其他技能待结算，就能提前私下看到第五张公共牌，不影响原发牌顺序。使用后冷却 10 手，例如第 1 手使用，第 11 手恢复，未用则一直保留。']
  ],
  zhang:[
   ['claim','主动','翻牌圈领底池的 5%','翻牌圈可领一次当前底池的 5%，向下取整，不用等自己行动。'],
@@ -19,11 +20,11 @@ const skillBook={
  ]
 };
 const skillHeading=(k,n)=>n?ROLES[k].second:ROLES[k].skill;
-const tagline={lan:'每位买家付 50',tang:'撤回全下 · 连输必推',man:'全桌弃牌 · 整局一次',zhang:'领 5% · 出题收 50',daye:'看两张 · 落后必跟'};
+const tagline={lan:'每位买家付 50',tang:'撤回全下 · 连输必推',man:'信任 · 观星',zhang:'领 5% · 出题收 50',daye:'看两张 · 落后必跟'};
 const skillText=k=>skillBook[k].map((row,n)=>'<div><b>'+skillHeading(k,n)+'</b> '+row[2]+'</div>').join('');
 function roleGuide(key){
  return (key?[key]:roleList).map(k=>'<section class="guideCard" style="--accent:'+ROLES[k].color+'"><h3>'+portrait(k)+ROLES[k].name+'</h3>'+
-  skillBook[k].map(([code,type,short,detail],n)=>'<div class="guideLine"><b>'+skillHeading(k,n)+'</b><em>'+type+'</em><button type="button" data-sample="'+code+'" aria-label="试听'+skillHeading(k,n)+'四川话">'+icon('music')+'试听</button></div><p>'+detail+'</p>').join('')+
+  skillBook[k].map(([code,type,short,detail],n)=>'<div class="guideLine"><b>'+skillHeading(k,n)+'</b><em>'+type+'</em>'+(code==='stargaze'?'':'<button type="button" data-sample="'+code+'" aria-label="试听'+skillHeading(k,n)+'四川话">'+icon('music')+'试听</button>')+'</div><p>'+detail+'</p>').join('')+
   (k==='daye'?'<div class="guideLine"><em>落后时</em><button type="button" data-sample="lock" aria-label="试听跟到底四川话">'+icon('music')+'来嘛，我跟到底！</button></div>':'')+'</section>').join('')+
   (key?'':'<p>买牌、领款超时视为放弃，亮牌超时随机选一张。小唐超时保留全下。撤回时，跟注和后续加注也会退回。如果剩余底池不够支付工程款，张工退回差额。</p>');
 }
@@ -56,6 +57,19 @@ function statusLine(s){
    if(key==='withdraw'&&g.rush){text='本手强制全下，不可撤回';used=true}
    if(key==='rush')badge=g.rush?'强制':(g.dry||0)+'/2';
    if(key==='trust'&&g.trustUsed){badge='已用';used=true}
+   if(key==='stargaze'){
+    const star=g.stargaze;
+    if(star?.card){
+     badge='已发动';text='最后一张河牌 · 仅自己可见';
+     action='<span class="starPeek '+('hd'.includes(star.card[1])?'red':'')+'" aria-label="河牌 '+cardName(star.card)+'">'+cardName(star.card)+'</span>';
+    }else if(star?.readyIn>0){
+     badge='CD '+star.readyIn;text='还有 '+star.readyIn+' 手恢复';used=true;
+    }else if(star?.canUse){
+     badge='可用';action=btn('stargaze','观星','skillButton starButton');
+    }else if(star){
+     badge='已就绪';text=g.pending?'等待当前技能结束':g.stage==='river'||g.result||p?.folded?'本手不可发动，机会保留':'河牌发出前可用';
+    }
+   }
    if(key==='claim'){
     if(g.claimed){badge='+'+fmt(g.fee);used=true}
     else if(g.claim>0&&!g.pending)action=btn('claim','领取 '+fmt(g.claim),'skillButton');

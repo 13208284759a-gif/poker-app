@@ -92,7 +92,7 @@ function commit(g, p, chips) {
   g.pot += chips;
 }
 
-function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dry = 0) {
+function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dry = 0, handNumber = 1, starReadyHand = 1) {
   if (!Array.isArray(seats) || seats.length !== 4 ||
       !Number.isInteger(previousDealer) || previousDealer < -1 || previousDealer > 3 ||
       !Number.isSafeInteger(smallBlind) || smallBlind <= 0 || smallBlind > Number.MAX_SAFE_INTEGER / 8) {
@@ -119,6 +119,7 @@ function start(seats, previousDealer = -1, smallBlind = 5, trustUsed = false, dr
     trustUsed, trustSeat:null, fee:0,claimed:false,passed:false,offered:false,
     dry, rush:dry >= 2 && players.some(p => p?.role === 'tang'), rushed:false,
     quizUsed:false, suspended:null, insight:null,
+    handNumber, starReadyHand, starPeek:null,
     pending:null, sale:null, threat:null, peeks:Array(4).fill(null),notice:'' 
   };
   for (let n = 0; n < 2; n++) {
@@ -167,6 +168,24 @@ function announceRush(g,p){
  log(g,'小唐：诶呀 我难得想了，推了');
  record(g,p,'rush');
 }
+// The undealt deck is popped from the end. Count the remaining cards and burns
+// without moving any cards: preflop 4+2+2, flop 2+2, turn 2.
+const riverOffset = g => ({preflop:8,flop:4,turn:2})[g.stage];
+function canStargaze(g,seat){
+ const p=g.players[seat],offset=riverOffset(g);
+ return !!(Number.isInteger(seat)&&p?.role==='man'&&active(p)&&!g.pending&&offset&&g.deck.length>=offset&&
+   !g.starPeek&&g.handNumber>=g.starReadyHand);
+}
+function stargaze(g,seat){
+ if(!canStargaze(g,seat))throw Error('观星尚未冷却完成，或不能在当前阶段发动');
+ g.starPeek={owner:seat,card:g.deck.at(-riverOffset(g))};
+ g.starReadyHand=g.handNumber+10;
+ // The public event never includes the card. Only the owner snapshot does.
+ record(g,g.players[seat],'stargaze');
+ log(g,'MAN 发动「观星」');
+ return g;
+}
+
 // One private snapshot; compare the actual hands on the flop.
 function seeTargets(g,owner){
  const p=g.players[owner];
@@ -375,6 +394,7 @@ function fallback(g){
 }
 
 function act(g, seat, action, amount) {
+  if (action==='stargaze')return stargaze(g,seat);
   if (action==='see')return see(g,seat,amount);
   if (action==='quiz')return quiz(g,seat,amount);
   if (g.pending) return runForcedTurn(choice(g,seat,action,amount));
@@ -580,6 +600,7 @@ function view(g, seat) {
     players, dealer, sb, bb, toAct, stage, pot, currentBet, smallBlind, bigBlind, lastRaise,
     events: g.events.map(event => ({ ...event })),
     seeTargets:seeTargets(g,seat),
+    stargaze:me?.role==='man'?{readyIn:Math.max(0,g.starReadyHand-g.handNumber),canUse:canStargaze(g,seat),card:g.starPeek?.owner===seat?g.starPeek.card:null}:null,
     insight:me&&g.insight?.owner===seat?structuredClone(g.insight):null,
     dry:g.dry,rush:g.rush,quizUsed:g.quizUsed,quizTargets:quizTargets(g,seat),
     pending:g.pending?{...g.pending}:null,canOffer:canOffer(g,seat),
@@ -590,4 +611,4 @@ function view(g, seat) {
   };
 }
 
-module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets };
+module.exports = { start, act, legal, view, evaluate, fallback, canOffer, claimAmount, quizTargets, seeTargets, canStargaze };

@@ -450,3 +450,49 @@ test('MAN keeps both hole cards unchanged and private after repeated opponent ra
   assert.equal(s.game.events.filter(e => e.kind === 'doubt').length, 0);
   assert.deepEqual((await state(2)).game.players[2].cards, cards[2]);
 });
+
+test('Stargaze HTTP: private peek, off-turn clock preserved, recharge on hand eleven', async t=>{
+ const {host,call,act,fill,state}=await table(t);
+ await fill();
+ let s=(await call(host,'start')).state;
+ const man=2;
+ assert.equal(s.hand,1);
+ assert.equal((await state(man)).game.stargaze.canUse,true);
+ const originalClock=s.deadline,originalTurn=s.game.toAct;
+ await call(1,'action',{rev:s.rev,action:'stargaze'},true);
+ let mine=(await call(man,'action',{rev:s.rev,action:'stargaze'})).state;
+ const predicted=mine.game.stargaze.card;
+ assert.ok(predicted);
+ assert.equal(mine.deadline,originalClock);
+ assert.equal(mine.game.toAct,originalTurn);
+ await call(man,'action',{rev:mine.rev,action:'stargaze'},true);
+ for(const i of [0,1,3]){
+  const v=(await state(i)).game;
+  assert.equal(v.stargaze,null);
+  assert.ok(!JSON.stringify(v).includes('"'+predicted+'"'));
+ }
+ s=mine;
+ // Call/check through the initial hand to verify the public river.
+ while(s.game.stage!=='done'){
+  const g=s.game;
+  s=await act(s,g.players[g.toAct].bet===g.currentBet?'check':'call');
+ }
+ assert.equal(s.game.board[4],predicted);
+ for(let n=2;n<=11;n++){
+  s=(await call(host,'start')).state;
+  mine=await state(man);
+  assert.equal(mine.game.stargaze.readyIn,11-n);
+  assert.equal(mine.game.stargaze.canUse,n===11);
+  assert.equal(mine.game.stargaze.card,null);
+  if(n===11){
+   mine=(await call(man,'action',{rev:mine.rev,action:'stargaze'})).state;
+   assert.equal(mine.game.stargaze.readyIn,10);
+   break;
+  }
+  // All hands count, even if everybody folds early.
+  while(s.game.stage!=='done'){
+   const g=s.game;
+   s=await act(s,g.pending?.kind==='withdraw'?'keep':g.pending?.kind==='dividend'?'pass':'fold');
+  }
+ }
+});
